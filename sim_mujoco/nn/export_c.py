@@ -147,18 +147,28 @@ def export(policy: str | Path, out_dir: str | Path | None = None) -> tuple[Path,
     return p, mid
 
 
-def _passed_reports(model_id: str, export_dir: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+def _eval_summary(r: dict[str, Any], f: str) -> dict[str, Any]:
+    return {'report': common.rel(f), 'pass': r.get('pass'), 'created_at': r.get('created_at'),
+            'criteria': r.get('criteria'), 'scenarios': r.get('scenarios')}
+
+
+def _passed_reports(model_id: str, export_dir: Path) -> tuple[dict[str, Any] | None, dict[str, Any] | None,
+                                                               dict[str, Any] | None]:
+    """(parity dat, danh gia DAY DU dat, danh gia day du moi nhat - dat hay truot). --quick khong tinh (chi S1, S3)."""
     par = export_dir / 'parity.json'
     parity = json.loads(par.read_text(encoding='utf-8')) if par.is_file() else None
     if parity is not None and not (parity.get('model_id') == model_id and parity.get('pass') is True):
         parity = None
-    ev = None
+    ev = latest = None
     for f in sorted(glob.glob(str(common.RUNS_DIR / 'eval_*' / 'report.json')), reverse=True):
         r = json.loads(Path(f).read_text(encoding='utf-8'))
-        if r.get('model_id') == model_id and r.get('pass') is True:
-            ev = dict(r, report=common.rel(f))
+        if r.get('model_id') != model_id or r.get('quick'):
+            continue
+        latest = latest or _eval_summary(r, f)
+        if r.get('pass') is True:
+            ev = _eval_summary(r, f)
             break
-    return parity, ev
+    return parity, ev, latest
 
 
 def _manifest(run_dir: Path) -> dict[str, Any] | None:
@@ -189,21 +199,24 @@ def provenance(policy: str | Path, eval_report: str | None) -> dict[str, Any]:
 
 
 def promote(policy: str | Path, header: Path, model_id: str, force: bool) -> int:
-    parity, ev = _passed_reports(model_id, header.parent)
+    parity, ev, latest = _passed_reports(model_id, header.parent)
     if parity is None or ev is None:
         miss = [n for n, r in (('check_c_parity', parity), ('evaluate', ev)) if r is None]
         if not force:
             print(f'LOI: chua co ket qua DAT cho {model_id}: {", ".join(miss)} -> khong promote '
                   f'(chay cac buoc do truoc, hoac --force)', file=sys.stderr)
             return 1
-        print(f'{RED}CANH BAO: --force - promote {model_id} khi chua dat: {", ".join(miss)}. '
-              f'Mo hinh CHUA DUOC KIEM se nam trong firmware!{RESET}')
+        fails = [c['id'] for c in (latest or {}).get('criteria') or [] if not c['pass']]
+        print(f'{RED}CANH BAO: --force - promote {model_id} khi chua dat: {", ".join(miss)}'
+              f'{" (tieu chi truot: " + ", ".join(fails) + ")" if fails else ""}. '
+              f'Mo hinh CHUA DAT DU KIEM se nam trong firmware!{RESET}')
     common.MODELS_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(policy, common.MODELS_DIR / f'{model_id}.pt')
     meta_src = Path(policy).with_suffix('.json')
     meta = json.loads(meta_src.read_text(encoding='utf-8')) if meta_src.is_file() else {}
     meta.update({'model_id': model_id, 'source': common.rel(policy), 'parity': parity, 'evaluation': ev,
-                 'provenance': provenance(policy, ev.get('report') if ev else None),
+                 'evaluation_latest': latest,
+                 'provenance': provenance(policy, (ev or latest or {}).get('report')),
                  'forced': bool(force and (parity is None or ev is None)),
                  'promoted_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')})
     (common.MODELS_DIR / f'{model_id}.json').write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')

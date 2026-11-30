@@ -72,7 +72,7 @@ báo cáo số + hình và quyết định đạt/trượt theo 7.3 – là đi�
 ## Completion Criteria
 - [x] `evaluate.py` chạy đủ S1–S5 cho NN và PID, sinh report + hình.
 - [x] 2 ca kiểm tra (âm, PID-vs-PID) đạt.
-- [ ] Kết quả với `best_policy` và `bc_policy` được ghi; quyết định promote được người dùng xác nhận.
+- [x] Kết quả với `best_policy` và `bc_policy` được ghi; quyết định promote được người dùng xác nhận. <!-- 01/12: promote --force de thu xe that -->
 
 ## Verification & Evidence
 - [x] Automated verification
@@ -119,3 +119,7 @@ báo cáo số + hình và quyết định đạt/trượt theo 7.3 – là đi�
 - **BLOCKED** (quy tắc red team #1 / Validation 1): S3 trượt kiểu lệch tĩnh → dừng, chờ người dùng chọn: (a) thêm đầu vào ∫x
   (9x32x32x1, đổi phạm vi), (b) bù `g_bal_setpoint_deg`, (c) train tiếp với hệ số thưởng x (và v) lớn hơn – đề xuất (c). Chưa
   promote; không hỏi promote vì chưa đạt 7.3.
+- 2026-12-01, claude: người dùng build Keil không lỗi và **chọn promote mô hình PPO để thử trên xe thật dù chưa đạt 7.3**
+  (S3, S4, S5 trượt) → `export_c --promote --force` (`models/ppo_20261130_222921_0ccb4374.json` ghi `forced: true` + báo
+  cáo trượt `evaluation_latest`). Hướng xử lý S3: **(c) train tiếp với hệ số thưởng x lớn hơn – làm SAU khi người dùng báo kết
+  quả chạy thử trên xe**. Vẫn blocked tới lúc đó.

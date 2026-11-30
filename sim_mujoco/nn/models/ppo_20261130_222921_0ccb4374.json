@@ -1,0 +1,1203 @@
+{
+  "step": 3300000,
+  "sim_s": 16500.0,
+  "fall_rate": 0.0625,
+  "mean_return": 2674.8702235384535,
+  "mean_t_end": 14.55206250000607,
+  "model_id": "ppo_20261130_222921_0ccb4374",
+  "source": "sim_mujoco/nn/runs/ppo_20261130_222921/best_policy.pt",
+  "bc": "sim_mujoco/nn/runs/bc_20261130_214335/bc_policy.pt",
+  "eval_seeds": [
+    5000,
+    5001,
+    5002,
+    5003,
+    5004,
+    5005,
+    5006,
+    5007,
+    5008,
+    5009,
+    5010,
+    5011,
+    5012,
+    5013,
+    5014,
+    5015
+  ],
+  "episodes": [
+    {
+      "seed": 5000,
+      "fell": false,
+      "ret": 2936.6327859235294,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5001,
+      "fell": false,
+      "ret": 2769.6608293024774,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5002,
+      "fell": false,
+      "ret": 2951.086204493901,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5003,
+      "fell": false,
+      "ret": 2936.873769474443,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5004,
+      "fell": true,
+      "ret": 1210.9546159285185,
+      "t_end": 7.833000000000357
+    },
+    {
+      "seed": 5005,
+      "fell": false,
+      "ret": 2067.5232465118283,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5006,
+      "fell": false,
+      "ret": 2550.311358591304,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5007,
+      "fell": false,
+      "ret": 2952.0818582394436,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5008,
+      "fell": false,
+      "ret": 2680.1378839669956,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5009,
+      "fell": false,
+      "ret": 2952.1967949868067,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5010,
+      "fell": false,
+      "ret": 2951.131715798345,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5011,
+      "fell": false,
+      "ret": 2619.517540691835,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5012,
+      "fell": false,
+      "ret": 2809.5914354429087,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5013,
+      "fell": false,
+      "ret": 2728.9220184974374,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5014,
+      "fell": false,
+      "ret": 2800.0959370501832,
+      "t_end": 15.000000000006452
+    },
+    {
+      "seed": 5015,
+      "fell": false,
+      "ret": 2881.205581715303,
+      "t_end": 15.000000000006452
+    }
+  ],
+  "state_sha256": "0ccb437463d8c753e84d1c4b13ee30dc9b5637556fae2925479e3379bc1acf2c",
+  "parity": {
+    "model_id": "ppo_20261130_222921_0ccb4374",
+    "header": "sim_mujoco/nn/runs/ppo_20261130_222921/export/nn_policy_weights.h",
+    "vector": {
+      "n": 10000,
+      "real_src": "sim_mujoco/nn/runs/teacher_20261130_204218/teacher.npz",
+      "p50": 5.960464477539063e-08,
+      "p99": 4.76837158203125e-07,
+      "max": 1.1920928955078125e-06
+    },
+    "closed_loop": {
+      "nn_steps": 2000,
+      "t_end": 10.000000000003006,
+      "fell": false,
+      "max": 8.195638656616211e-08
+    },
+    "pass": true,
+    "cases": {
+      "roundtrip": true,
+      "reject": true,
+      "vector": true,
+      "closed_loop": true,
+      "tamper": true,
+      "placeholder": true
+    }
+  },
+  "evaluation": null,
+  "evaluation_latest": {
+    "report": "sim_mujoco/nn/runs/eval_20261130_233539/report.json",
+    "pass": false,
+    "created_at": "2026-11-30T23:44:28+07:00",
+    "criteria": [
+      {
+        "id": "S1",
+        "pass": true,
+        "value": "0/24 nga",
+        "threshold": "0 nga"
+      },
+      {
+        "id": "S1_osc",
+        "pass": true,
+        "value": 4.604,
+        "threshold": "<= PID 13.323 deg/s (gyro rms 1-10 Hz)"
+      },
+      {
+        "id": "S2",
+        "pass": true,
+        "value": 0.0924,
+        "threshold": "0 nga, |x| < 0.1 m tai 10/20 s"
+      },
+      {
+        "id": "S3",
+        "pass": false,
+        "value": 0.241,
+        "threshold": "|x - x_ref| < 0.05 m khi t >= 9 s"
+      },
+      {
+        "id": "S4",
+        "pass": false,
+        "value": 0.0316,
+        "threshold": "|v - 0.15| <= 0.03 m/s (TB 4-7 s)"
+      },
+      {
+        "id": "S5",
+        "pass": false,
+        "value": 0.12,
+        "threshold": "<= 0.05"
+      },
+      {
+        "id": "S5_vs_pid",
+        "pass": true,
+        "value": 0.12,
+        "threshold": "<= PID 0.4600"
+      }
+    ],
+    "scenarios": {
+      "S1": {
+        "nn": {
+          "n": 24,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 0.27227689625757306,
+          "gyro_rms_1_10": 4.604101607263249,
+          "x_rms": 0.041687147556753075,
+          "duty_abs": 3.2248877044475766,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 1.9222627386008817
+        },
+        "pid": {
+          "n": 24,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 0.6715980680192345,
+          "gyro_rms_1_10": 13.322730814369102,
+          "x_rms": 0.028003559900816776,
+          "duty_abs": 5.723887017300814,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 2.1118360219042653
+        }
+      },
+      "S2": {
+        "nn": {
+          "n": 8,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 1.1809116838783558,
+          "gyro_rms_1_10": 8.77096011403885,
+          "x_rms": 0.050808113405892266,
+          "duty_abs": 5.17713034305296,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 2.079678991118742,
+          "x_at_10_max": 0.025446899235248566,
+          "x_at_20_max": 0.09236282110214233
+        },
+        "pid": {
+          "n": 8,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 1.5587500003884522,
+          "gyro_rms_1_10": 20.960541934406145,
+          "x_rms": 0.10625723546256997,
+          "duty_abs": 8.486748149796304,
+          "duty_sat_pct": 1.1791175367693012,
+          "dw_rms": 2.1640157017958073,
+          "x_at_10_max": 0.19593065977096558,
+          "x_at_20_max": 0.051626838743686676
+        }
+      },
+      "S3": {
+        "nn": {
+          "n": 8,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 0.3718544969730601,
+          "gyro_rms_1_10": 6.785889155550827,
+          "x_rms": 0.22884892815338398,
+          "duty_abs": 4.663857805073727,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 2.1222087774134293,
+          "x_err_max_after_9_max": 0.24099043384194374
+        },
+        "pid": {
+          "n": 8,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 1.0850901539547633,
+          "gyro_rms_1_10": 19.297130411081667,
+          "x_rms": 0.10338243955870702,
+          "duty_abs": 10.471212343749212,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 2.4730930710469643,
+          "x_err_max_after_9_max": 0.05086350440979004
+        }
+      },
+      "S4": {
+        "nn": {
+          "n": 8,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 0.4593850090628665,
+          "gyro_rms_1_10": 8.404145109534442,
+          "x_rms": 0.3489238923037199,
+          "duty_abs": 6.695810729020585,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 2.375510000035671,
+          "v_mean_4_7": 0.03157396773795758
+        },
+        "pid": {
+          "n": 8,
+          "falls": 0,
+          "fall_rate": 0.0,
+          "angle_std": 1.009125210078362,
+          "gyro_rms_1_10": 18.912412434504013,
+          "x_rms": 0.15628900656890915,
+          "duty_abs": 13.316231352517297,
+          "duty_sat_pct": 0.0,
+          "dw_rms": 2.6652681234549487,
+          "v_mean_4_7": 0.0724319053713266
+        }
+      },
+      "S5": {
+        "nn": {
+          "n": 50,
+          "falls": 6,
+          "fall_rate": 0.12,
+          "angle_std": 1.6651710687505012,
+          "gyro_rms_1_10": 12.301888718804003,
+          "x_rms": 0.14176296568813118,
+          "duty_abs": 10.844102329353857,
+          "duty_sat_pct": 1.6653864631820738,
+          "dw_rms": 2.4513517461368504
+        },
+        "pid": {
+          "n": 50,
+          "falls": 23,
+          "fall_rate": 0.46,
+          "angle_std": 3.1272973762351612,
+          "gyro_rms_1_10": 28.95170858160974,
+          "x_rms": 0.1026525432366087,
+          "duty_abs": 17.072803795922734,
+          "duty_sat_pct": 3.235253243026473,
+          "dw_rms": 2.619444482123212
+        }
+      }
+    }
+  },
+  "provenance": {
+    "ppo": {
+      "run_id": "ppo_20261130_222921",
+      "kind": "ppo",
+      "created_at": "2026-11-30T23:30:53+07:00",
+      "git_commit": "7adac58f1e7d9d17e1889ef9fca43efc2b2b34c8",
+      "git_dirty": true,
+      "sha256": {
+        "main_c": "617f9dd4ff76837eed42e0a986c1dedfac9876ed966f799ceaceb51298919481",
+        "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+        "nn_header": "26088a16d8996648d8062243575a968da4551ecc52bcc05e8ab3a1766fb6285b"
+      },
+      "main_c": "testNewBrain/Core/Src/main.c",
+      "seed": 0,
+      "versions": {
+        "python": "3.12.10",
+        "torch": "2.15.0+cpu",
+        "stable-baselines3": "2.9.2",
+        "gymnasium": "1.4.0",
+        "mujoco": "4.0.1",
+        "numpy": "2.5.5"
+      },
+      "nn_div": 5,
+      "nn_obs_ver": 1,
+      "config": {
+        "n_envs": 10,
+        "horizon_s": 2.0,
+        "rollout_s": 5.12,
+        "batch_size": 2048,
+        "n_epochs": 10,
+        "learning_rate": 0.0001,
+        "learning_rate_final": 1e-05,
+        "gae_lambda": 0.95,
+        "clip_range": 0.2,
+        "ent_coef": 0.0,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "log_std_init": -3.0,
+        "reward_scale": 0.01,
+        "total_sim_s": 25000,
+        "critic_warmup_sim_s": 1000,
+        "eval_every_sim_s": 500,
+        "eval_episodes": 16,
+        "eval_seed0": 5000,
+        "ckpt_every_sim_s": 1250,
+        "seed": 0,
+        "env_config": "nn/config/env_default.json"
+      },
+      "derived": {
+        "dt_nn": 0.005,
+        "gamma": 0.9975,
+        "n_steps": 1024,
+        "total_steps": 5000000,
+        "warmup_steps": 200000,
+        "eval_every_steps": 100000,
+        "ckpt_every_steps": 250000
+      },
+      "env_config": {
+        "episode_s": 15.0,
+        "nominal": false,
+        "disturb": true,
+        "arm_timeout_s": 5.0,
+        "reward": {
+          "alive": 1.0,
+          "theta": 1.0,
+          "omega": 0.05,
+          "x": 1.0,
+          "v": 0.5,
+          "u": 0.05,
+          "du": 2.0,
+          "dw": 0.05,
+          "r_fall": -100.0
+        },
+        "disturbance": {
+          "push_rate_hz": 0.2,
+          "push_force_n": [
+            0.3,
+            1.5
+          ],
+          "push_dur_s": [
+            0.05,
+            0.2
+          ],
+          "xref_p": 0.5,
+          "xref_t_s": [
+            2.0,
+            8.0
+          ],
+          "xref_dx_m": 0.3,
+          "xref_abs_max_m": 1.5,
+          "vcmd_p": 0.3,
+          "vcmd_v_mps": 0.2,
+          "vcmd_t_s": [
+            2.0,
+            8.0
+          ],
+          "vcmd_dur_s": [
+            2.0,
+            5.0
+          ]
+        },
+        "lib_tag": "",
+        "inc_dir": null
+      },
+      "env_config_file": "sim_mujoco/nn/config/env_default.json",
+      "randomization": {
+        "BODY_MASS": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "COM_HEIGHT": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "BODY_IYY": [
+          "scale",
+          0.9,
+          1.3
+        ],
+        "MOTOR_R": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "MOTOR_L": [
+          "scale",
+          0.8,
+          1.2
+        ],
+        "MOTOR_KE": [
+          "scale",
+          0.95,
+          1.05
+        ],
+        "GEAR_FRICTION": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "ROTOR_INERTIA_OUT": [
+          "scale",
+          0.8,
+          1.2
+        ],
+        "WHEEL_TORQUE_SCALE_L": [
+          "abs",
+          0.9,
+          1.1
+        ],
+        "WHEEL_TORQUE_SCALE_R": [
+          "abs",
+          0.9,
+          1.1
+        ],
+        "V_BATT": [
+          "abs",
+          11.4,
+          12.6
+        ],
+        "BACKLASH_DEG": [
+          "abs",
+          0.8,
+          1.5
+        ],
+        "ROLL_FRICTION": [
+          "scale",
+          0.5,
+          1.5
+        ],
+        "TORQUE_NOISE_NM": [
+          "scale",
+          0.5,
+          1.5
+        ],
+        "VIB_GYRO_NOISE_DPS": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "VIB_ACC_NOISE_G": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "GYRO_BIAS_DPS": [
+          "abs",
+          -3.0,
+          3.0
+        ],
+        "MOUNT_ERR_DEG": [
+          "offset",
+          -1.0,
+          1.0
+        ],
+        "SEAM_OFFSET_M": [
+          "abs",
+          0.0,
+          0.3
+        ],
+        "ISR_DELAY_STEPS": [
+          "choice",
+          [
+            1,
+            2
+          ]
+        ],
+        "theta0_deg": [
+          "abs",
+          -3.0,
+          3.0
+        ]
+      },
+      "bc": "sim_mujoco/nn/runs/bc_20261130_214335/bc_policy.pt",
+      "bc_sha256": "da11f62590c110f9bac5bc3524b27eab66e2b2fe6d6a074d62f5ff0af13aafa3",
+      "resume": null,
+      "actor": {
+        "linear_shapes": [
+          [
+            32,
+            8
+          ],
+          [
+            32,
+            32
+          ],
+          [
+            1,
+            32
+          ]
+        ],
+        "activations": [
+          "Tanh",
+          "Tanh"
+        ],
+        "n_params": 1377
+      },
+      "result": {
+        "steps": 5007360,
+        "wall_s": 3663.1950566768646,
+        "sim_s": 25000.0,
+        "sim_s_per_wall_s": 6.824643409155289,
+        "best": [
+          0.0625,
+          2674.8702235384535
+        ],
+        "warmup_actor_diff": 0.0,
+        "actor_change": 15.208485968410969,
+        "critic_change": 439.7741471156478,
+        "torch_threads": 8
+      }
+    },
+    "bc": {
+      "run_id": "bc_20261130_214335",
+      "kind": "bc",
+      "created_at": "2026-11-30T21:46:09+07:00",
+      "git_commit": "7adac58f1e7d9d17e1889ef9fca43efc2b2b34c8",
+      "git_dirty": true,
+      "sha256": {
+        "main_c": "617f9dd4ff76837eed42e0a986c1dedfac9876ed966f799ceaceb51298919481",
+        "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+        "nn_header": "26088a16d8996648d8062243575a968da4551ecc52bcc05e8ab3a1766fb6285b"
+      },
+      "main_c": "testNewBrain/Core/Src/main.c",
+      "seed": 0,
+      "versions": {
+        "python": "3.12.10",
+        "torch": "2.15.0+cpu",
+        "stable-baselines3": "2.9.2",
+        "gymnasium": "1.4.0",
+        "mujoco": "4.0.1",
+        "numpy": "2.5.5"
+      },
+      "nn_div": 5,
+      "nn_obs_ver": 1,
+      "config": {
+        "data": "nn/runs/teacher_20261130_204218/teacher.npz",
+        "epochs": 25,
+        "lr": 0.001,
+        "batch": 1024,
+        "seed": 0,
+        "hist_noise": 0.1,
+        "jobs": 6,
+        "no_closed_loop": false
+      },
+      "result": {
+        "r2_val": 0.9446310044317596,
+        "mse_val": 0.002170420717447996,
+        "var_val": 0.03919920697808266,
+        "n_train": 551583,
+        "n_val": 64679,
+        "n_val_episodes": 20,
+        "hist_noise": 0.1,
+        "train_s": 73.62120485305786,
+        "data": "sim_mujoco/nn/runs/teacher_20261130_204218/teacher.npz",
+        "data_sha256": "2364a56fb887f8b4ebe04fb7bd5b338bf42ee8ca2c657238a0696defbf6b53f7"
+      },
+      "teacher_run": "teacher_20261130_204218",
+      "randomization": {
+        "BODY_MASS": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "COM_HEIGHT": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "BODY_IYY": [
+          "scale",
+          0.9,
+          1.3
+        ],
+        "MOTOR_R": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "MOTOR_L": [
+          "scale",
+          0.8,
+          1.2
+        ],
+        "MOTOR_KE": [
+          "scale",
+          0.95,
+          1.05
+        ],
+        "GEAR_FRICTION": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "ROTOR_INERTIA_OUT": [
+          "scale",
+          0.8,
+          1.2
+        ],
+        "WHEEL_TORQUE_SCALE_L": [
+          "abs",
+          0.9,
+          1.1
+        ],
+        "WHEEL_TORQUE_SCALE_R": [
+          "abs",
+          0.9,
+          1.1
+        ],
+        "V_BATT": [
+          "abs",
+          11.4,
+          12.6
+        ],
+        "BACKLASH_DEG": [
+          "abs",
+          0.8,
+          1.5
+        ],
+        "ROLL_FRICTION": [
+          "scale",
+          0.5,
+          1.5
+        ],
+        "TORQUE_NOISE_NM": [
+          "scale",
+          0.5,
+          1.5
+        ],
+        "VIB_GYRO_NOISE_DPS": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "VIB_ACC_NOISE_G": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "GYRO_BIAS_DPS": [
+          "abs",
+          -3.0,
+          3.0
+        ],
+        "MOUNT_ERR_DEG": [
+          "offset",
+          -1.0,
+          1.0
+        ],
+        "SEAM_OFFSET_M": [
+          "abs",
+          0.0,
+          0.3
+        ],
+        "ISR_DELAY_STEPS": [
+          "choice",
+          [
+            1,
+            2
+          ]
+        ],
+        "theta0_deg": [
+          "abs",
+          -3.0,
+          3.0
+        ]
+      },
+      "teacher_config": {
+        "episode_s": 20.0,
+        "nominal": false,
+        "disturb": true,
+        "arm_timeout_s": 5.0,
+        "reward": {
+          "alive": 1.0,
+          "theta": 1.0,
+          "omega": 0.05,
+          "x": 1.0,
+          "v": 0.5,
+          "u": 0.05,
+          "du": 2.0,
+          "dw": 0.05,
+          "r_fall": -100.0
+        },
+        "disturbance": {
+          "push_rate_hz": 0.2,
+          "push_force_n": [
+            0.3,
+            1.5
+          ],
+          "push_dur_s": [
+            0.05,
+            0.2
+          ],
+          "xref_p": 0.5,
+          "xref_t_s": [
+            2.0,
+            8.0
+          ],
+          "xref_dx_m": 0.3,
+          "xref_abs_max_m": 1.5,
+          "vcmd_p": 0.3,
+          "vcmd_v_mps": 0.2,
+          "vcmd_t_s": [
+            2.0,
+            8.0
+          ],
+          "vcmd_dur_s": [
+            2.0,
+            5.0
+          ]
+        },
+        "lib_tag": "",
+        "inc_dir": null
+      }
+    },
+    "teacher": {
+      "run_id": "teacher_20261130_204218",
+      "kind": "teacher",
+      "created_at": "2026-11-30T20:48:31+07:00",
+      "git_commit": "1b4dde550e6f72230d47e5e5a924d89a84830f4c",
+      "git_dirty": true,
+      "sha256": {
+        "main_c": "6aecadb96cca77ccc939f0b782474c43c60d4df69300d5d53bea40f2e8b01e3f",
+        "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+        "nn_header": "26088a16d8996648d8062243575a968da4551ecc52bcc05e8ab3a1766fb6285b"
+      },
+      "main_c": "testNewBrain/Core/Src/main.c",
+      "seed": 0,
+      "versions": {
+        "python": "3.12.10",
+        "torch": "2.15.0+cpu",
+        "stable-baselines3": "2.9.2",
+        "gymnasium": "1.4.0",
+        "mujoco": "4.0.1",
+        "numpy": "2.5.5"
+      },
+      "nn_div": 5,
+      "nn_obs_ver": 1,
+      "config": {
+        "episode_s": 20.0,
+        "nominal": false,
+        "disturb": true,
+        "arm_timeout_s": 5.0,
+        "reward": {
+          "alive": 1.0,
+          "theta": 1.0,
+          "omega": 0.05,
+          "x": 1.0,
+          "v": 0.5,
+          "u": 0.05,
+          "du": 2.0,
+          "dw": 0.05,
+          "r_fall": -100.0
+        },
+        "disturbance": {
+          "push_rate_hz": 0.2,
+          "push_force_n": [
+            0.3,
+            1.5
+          ],
+          "push_dur_s": [
+            0.05,
+            0.2
+          ],
+          "xref_p": 0.5,
+          "xref_t_s": [
+            2.0,
+            8.0
+          ],
+          "xref_dx_m": 0.3,
+          "xref_abs_max_m": 1.5,
+          "vcmd_p": 0.3,
+          "vcmd_v_mps": 0.2,
+          "vcmd_t_s": [
+            2.0,
+            8.0
+          ],
+          "vcmd_dur_s": [
+            2.0,
+            5.0
+          ]
+        },
+        "lib_tag": "",
+        "inc_dir": null
+      },
+      "randomization": {
+        "BODY_MASS": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "COM_HEIGHT": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "BODY_IYY": [
+          "scale",
+          0.9,
+          1.3
+        ],
+        "MOTOR_R": [
+          "scale",
+          0.9,
+          1.1
+        ],
+        "MOTOR_L": [
+          "scale",
+          0.8,
+          1.2
+        ],
+        "MOTOR_KE": [
+          "scale",
+          0.95,
+          1.05
+        ],
+        "GEAR_FRICTION": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "ROTOR_INERTIA_OUT": [
+          "scale",
+          0.8,
+          1.2
+        ],
+        "WHEEL_TORQUE_SCALE_L": [
+          "abs",
+          0.9,
+          1.1
+        ],
+        "WHEEL_TORQUE_SCALE_R": [
+          "abs",
+          0.9,
+          1.1
+        ],
+        "V_BATT": [
+          "abs",
+          11.4,
+          12.6
+        ],
+        "BACKLASH_DEG": [
+          "abs",
+          0.8,
+          1.5
+        ],
+        "ROLL_FRICTION": [
+          "scale",
+          0.5,
+          1.5
+        ],
+        "TORQUE_NOISE_NM": [
+          "scale",
+          0.5,
+          1.5
+        ],
+        "VIB_GYRO_NOISE_DPS": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "VIB_ACC_NOISE_G": [
+          "scale",
+          0.7,
+          1.3
+        ],
+        "GYRO_BIAS_DPS": [
+          "abs",
+          -3.0,
+          3.0
+        ],
+        "MOUNT_ERR_DEG": [
+          "offset",
+          -1.0,
+          1.0
+        ],
+        "SEAM_OFFSET_M": [
+          "abs",
+          0.0,
+          0.3
+        ],
+        "ISR_DELAY_STEPS": [
+          "choice",
+          [
+            1,
+            2
+          ]
+        ],
+        "theta0_deg": [
+          "abs",
+          -3.0,
+          3.0
+        ]
+      },
+      "stats": {
+        "episodes": 200,
+        "samples": 616262,
+        "pid_falls": 84,
+        "sim_s": 3124.57099999955,
+        "wall_s": 369.36097526550293,
+        "sim_s_per_wall_s": 8.459396658657715,
+        "obs_p1": [
+          -0.578000009059906,
+          -0.39399999380111694,
+          -0.4779999852180481,
+          -0.3700000047683716,
+          -0.12800000607967377,
+          -0.25999999046325684,
+          -0.6899999976158142,
+          -0.6899999976158142
+        ],
+        "obs_p99": [
+          0.5149999856948853,
+          0.40400001406669617,
+          0.5109999775886536,
+          0.8700000047683716,
+          0.12800000607967377,
+          0.18400000035762787,
+          0.7200000286102295,
+          0.718999981880188
+        ],
+        "u_mean": 0.011667107231914997,
+        "u_std": 0.19599348306655884
+      },
+      "data_sha256": "2364a56fb887f8b4ebe04fb7bd5b338bf42ee8ca2c657238a0696defbf6b53f7"
+    },
+    "eval": {
+      "run_id": "eval_20261130_233539",
+      "kind": "eval",
+      "created_at": "2026-11-30T23:44:33+07:00",
+      "git_commit": "dbabea4ed89ca77ce3cf1c0e3c612f91d98661e2",
+      "git_dirty": true,
+      "sha256": {
+        "main_c": "617f9dd4ff76837eed42e0a986c1dedfac9876ed966f799ceaceb51298919481",
+        "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+        "nn_header": "26088a16d8996648d8062243575a968da4551ecc52bcc05e8ab3a1766fb6285b"
+      },
+      "main_c": "testNewBrain/Core/Src/main.c",
+      "seed": null,
+      "versions": {
+        "python": "3.12.10",
+        "torch": "2.15.0+cpu",
+        "stable-baselines3": "2.9.2",
+        "gymnasium": "1.4.0",
+        "mujoco": "4.0.1",
+        "numpy": "2.5.5"
+      },
+      "nn_div": 5,
+      "nn_obs_ver": 1,
+      "config": {
+        "policy": "sim_mujoco/nn/runs/ppo_20261130_222921/best_policy.pt",
+        "controllers": [
+          "nn",
+          "pid"
+        ],
+        "quick": false,
+        "jobs": 10
+      },
+      "model_id": "ppo_20261130_222921_0ccb4374",
+      "pass": false,
+      "scenarios_def": {
+        "S1": {
+          "desc": "dung yen",
+          "theta0": [
+            -3.0,
+            0.0,
+            3.0
+          ],
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "T": 30.0
+        },
+        "S2": {
+          "desc": "day 1.5 N x 0.1 s tai 5 s va 15 s",
+          "theta0": [
+            0.0
+          ],
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "T": 25.0,
+          "push": [
+            [
+              5.0,
+              5.1,
+              1.5
+            ],
+            [
+              15.0,
+              15.1,
+              -1.5
+            ]
+          ]
+        },
+        "S3": {
+          "desc": "buoc x_ref 0 -> 0.3 m tai 3 s",
+          "theta0": [
+            0.0
+          ],
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "T": 12.0,
+          "events": [
+            [
+              "xref",
+              3.0,
+              0.3
+            ]
+          ]
+        },
+        "S4": {
+          "desc": "v_cmd 0.15 m/s trong 3-7 s",
+          "theta0": [
+            0.0
+          ],
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "T": 15.0,
+          "events": [
+            [
+              "vcmd",
+              3.0,
+              7.0,
+              0.15
+            ]
+          ]
+        },
+        "S5": {
+          "desc": "vat ly ngau nhien C5 + nhieu loan train",
+          "theta0": null,
+          "seeds": [
+            1000,
+            1001,
+            1002,
+            1003,
+            1004,
+            1005,
+            1006,
+            1007,
+            1008,
+            1009,
+            1010,
+            1011,
+            1012,
+            1013,
+            1014,
+            1015,
+            1016,
+            1017,
+            1018,
+            1019,
+            1020,
+            1021,
+            1022,
+            1023,
+            1024,
+            1025,
+            1026,
+            1027,
+            1028,
+            1029,
+            1030,
+            1031,
+            1032,
+            1033,
+            1034,
+            1035,
+            1036,
+            1037,
+            1038,
+            1039,
+            1040,
+            1041,
+            1042,
+            1043,
+            1044,
+            1045,
+            1046,
+            1047,
+            1048,
+            1049
+          ],
+          "T": 20.0,
+          "random": true
+        }
+      },
+      "thresholds": {
+        "S2_x_m": 0.1,
+        "S3_x_m": 0.05,
+        "S4_v": 0.15,
+        "S4_tol": 0.03,
+        "S5_fall": 0.05
+      }
+    }
+  },
+  "forced": true,
+  "promoted_at": "2026-12-01T00:53:00+07:00"
+}

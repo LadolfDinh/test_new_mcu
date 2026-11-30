@@ -111,3 +111,9 @@ giới hạn an toàn không đổi, chế độ PID không đổi, NN đứng �
   chứa `C:\Users\x` → FAIL bước 8); `--audit` 0 vi phạm; `check_bc reproducible` giống hệt từng phần tử.
 - Còn lại (**blocked** theo R7-01): bước 4–6 với mô hình đã promote chỉ kiểm được sau khi người dùng quyết hướng xử lý S3 và
   đồng ý promote.
+- 2026-12-01, claude: sau promote (`--force`, người dùng duyệt để thử xe), `check_nn_all` với mô hình thật: bước 4 (header =
+  `models/<id>.pt` từng bit) OK, 5 (khớp C–torch: vector 1.2e-6, vòng kín 8.2e-8) OK, **6 FAIL đúng** (S3 trượt, `evaluation.pass`
+  false) → GATE FAIL chỉ ở bước 6. Sửa 2 chỗ lộ ra: `check_firmware_nn.no_arm_placeholder` giả định header Core/Inc là giữ chỗ →
+  dùng header giữ chỗ riêng (`placeholdertest`); bước 7 bỏ qua selftest có báo rõ khi cổng UDP 4211 bận (app PC đang mở).
+  `export_c --promote`: báo cáo `--quick` không còn được tính là đạt; ghi `evaluation_latest` (cả khi trượt). Chuỗi manifest
+  trong `models/<id>.json`: ppo → bc → teacher → eval, không đường dẫn tuyệt đối. Còn lại: GATE PASS khi có mô hình đạt 7.3 (sau (c)).

@@ -110,6 +110,12 @@ class Gate:
 
     def s7_telemetry(self) -> tuple[bool, str]:
         ok1, m1 = _run(['-m', 'nn.check_telemetry'])
+        import socket
+        try:                                                 # selftest can cong UDP 4211 cua app PC
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+                sk.bind(('0.0.0.0', 4211))
+        except OSError:
+            return ok1, f'telemetry: {m1} || selftest BO QUA: cong UDP 4211 dang ban (app.py dang chay) - dong app roi chay lai'
         py = PY
         if subprocess.run([PY, '-c', 'import PyQt6, pyqtgraph'], capture_output=True).returncode != 0:
             py = shutil.which('python') or PY               # app PC dung python he thong (run.bat cai PyQt6)

@@ -264,14 +264,16 @@ def case_no_arm_tilted() -> bool:
 
 
 def case_no_arm_placeholder() -> bool:
-    """Header giu cho: TEST_NN khong arm; ep g_armed = 1 -> ngat sau tat, FAULT_NN. Train (nn_ext) van arm."""
-    s = FwSim(seed=8, theta0_deg=0.0, mode=4, overrides={'LIFTED': True})
+    """Header giu cho: TEST_NN khong arm; ep g_armed = 1 -> ngat sau tat, FAULT_NN. Train (nn_ext) van arm.
+    Dung header giu cho RIENG (NN_MODEL_VALID 0) - Core/Inc co the da chua mo hinh promote."""
+    ph = dict(lib_tag='placeholdertest', inc_dir=test_header_dir(False))
+    s = FwSim(seed=8, theta0_deg=0.0, mode=4, overrides={'LIFTED': True}, **ph)
     s.wait_armed(t_max=s.t + 3.0)
     a0 = armed(s)
     s.fw.set('g_armed', 1, U8)
     ticks(s, 2)
     a1, f1 = armed(s), fault(s)
-    s3 = FwSim(seed=8, theta0_deg=0.0, mode=4, nn_ext=True, overrides={'LIFTED': True})
+    s3 = FwSim(seed=8, theta0_deg=0.0, mode=4, nn_ext=True, overrides={'LIFTED': True}, **ph)
     s3.wait_armed()
     print(f'  no_arm_placeholder: armed {a0}; ep armed -> {a1}, fault {f1}; nn_ext (train) -> armed {armed(s3)}')
     return a0 == 0 and a1 == 0 and f1 == 3 and armed(s3) == 1
