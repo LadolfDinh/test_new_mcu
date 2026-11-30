@@ -528,6 +528,9 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         if self.last is not None:
             s = decode_status(self.last["status"])
+            if s["mode"] == 4:
+                self._tune_log("STM32 đang ở chế độ NN (mode 4): chuyển về mode 3 (cân bằng PID) rồi mới tự chỉnh PID")
+                return
             if s["mode"] != 3:
                 self._tune_log("STM32 không ở chế độ cân bằng (mode 3): đặt PC_RPM_TEST 0 trong main.c")
                 return

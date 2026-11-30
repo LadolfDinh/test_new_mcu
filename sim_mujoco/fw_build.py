@@ -124,6 +124,8 @@ uint32_t SystemCoreClock = 168000000U;
 TIM_TypeDef sim_tim[3] = {{{{1U}}, {{6U}}, {{8U}}}};
 volatile uint8_t sim_i2c_busy = 0U;
 SIM_API uint8_t sim_mpu_regs[128];
+SIM_API uint8_t sim_tx_buf[128];     /* khung TX cuoi (HAL_UART_Transmit_DMA) */
+SIM_API uint16_t sim_tx_len;
 static uint32_t sim_ms = 0U;
 static void (*sim_delay_cb)(uint32_t) = 0;
 

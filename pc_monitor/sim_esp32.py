@@ -3,6 +3,7 @@
 Chạy 2 cửa sổ dòng lệnh:
     python sim_esp32.py
     python app.py --esp-ip 127.0.0.1
+    python sim_esp32.py --mode 4        # giả lập STM32 đang ở chế độ NN (TEST_NN)
 
 Giả lập đúng giao thức thật: beacon, HELLO, PING/PONG, khung AA 55 ... 500 khung/s.
 """
@@ -49,7 +50,8 @@ def parse_set_x(data: bytes) -> float | None:
     return None
 
 
-def main() -> None:
+def main(mode: int = 3) -> None:
+    """mode: che do STM32 gia lap trong bit4-6 cua status (3 = can bang, 4 = NN)."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", UDP_PORT_ESP))
     sock.setblocking(False)
@@ -124,7 +126,7 @@ def main() -> None:
             d1, d2 = int(0.8 * ref * 100), int(0.8 * ref * 100)
             payload = struct.pack(STATE_FMT, tick, angle, ref, rpm1, rpm2,
                                   max(-9500, min(9500, d1)), max(-9500, min(9500, d2)),
-                                  0x01 | 0x08 | (3 << 4), n_cmd % 256,
+                                  0x01 | 0x08 | ((mode & 0x07) << 4), n_cmd % 256,
                                   x, v, x_ref, ang_ref, gyro)
             if client:
                 sock.sendto(build_frame(0x01, payload), client)
@@ -132,7 +134,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", type=int, default=3, choices=range(8), help="che do gia lap: 3 can bang, 4 NN")
     try:
-        main()
+        main(ap.parse_args().mode)
     except KeyboardInterrupt:
         pass

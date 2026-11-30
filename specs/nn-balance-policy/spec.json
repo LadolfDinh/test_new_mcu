@@ -1,7 +1,7 @@
 {
   "feature_name": "nn-balance-policy",
   "created_at": "2026-11-30T17:23:32+07:00",
-  "updated_at": "2026-11-30T21:34:08+07:00",
+  "updated_at": "2026-11-30T21:44:21+07:00",
   "language": "vi",
   "status": "in_progress",
   "phase": "ready",
@@ -248,15 +248,15 @@
     "tasks/task-R8-01-telemetry-mode-bits.md": {
       "id": "R8-01",
       "title": "Telemetry – trường mode 3 bit, `FAULT_NN`, hiển thị trên app PC",
-      "status": "pending",
+      "status": "done",
       "dependencies": [
         "tasks/task-R2-01-firmware-nn-safety-guards.md"
       ],
       "blocker": null,
-      "started_at": null,
-      "completed_at": null,
-      "last_updated_at": "2026-11-30T17:51:34+07:00",
-      "owner": null,
+      "started_at": "2026-11-30T21:40:51+07:00",
+      "completed_at": "2026-11-30T21:44:21+07:00",
+      "last_updated_at": "2026-11-30T21:44:21+07:00",
+      "owner": "claude",
       "parallel": true
     },
     "tasks/task-R9-01-performance-budget-and-bench.md": {

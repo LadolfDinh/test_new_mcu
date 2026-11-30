@@ -43,8 +43,9 @@ TYPE_PARAMS = 0x02
 # hệ số đổi đơn vị sau khi giải mã
 SCALE: dict[str, float] = {"duty1": 0.01, "duty2": 0.01}   # %*100 -> %
 
-MODE_NAMES = {0: "Dừng", 1: "Chạy hở", 2: "PID tốc độ", 3: "Cân bằng"}
-FAULT_NAMES = {0: "OK", 1: "MẤT MPU", 2: "ĐỔ", 3: "?"}
+# status (khung 0x01): bit0 armed | bit1-2 fault | bit3 auto_arm | bit4-6 mode | bit7 = 0 (spec nn-balance-policy C8)
+MODE_NAMES = {0: "Dừng", 1: "Chạy hở", 2: "PID tốc độ", 3: "Cân bằng", 4: "NN"}
+FAULT_NAMES = {0: "OK", 1: "MẤT MPU", 2: "ĐỔ", 3: "NN"}
 
 
 def _crc8_table() -> list[int]:
@@ -171,5 +172,5 @@ def decode_status(s: int) -> dict:
         "armed": bool(s & 0x01),
         "fault": (s >> 1) & 0x03,
         "auto_arm": bool(s & 0x08),
-        "mode": (s >> 4) & 0x03,
+        "mode": (s >> 4) & 0x07,
     }

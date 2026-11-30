@@ -118,8 +118,12 @@ typedef struct {
     USART_TypeDef     *Instance;
     DMA_HandleTypeDef *hdmarx;
 } UART_HandleTypeDef;
+/* giu lai khung TX cuoi (dinh nghia trong code sinh cua fw_build.py) -> kiem telemetry bang protocol.py */
+extern SIM_API uint8_t sim_tx_buf[128];
+extern SIM_API uint16_t sim_tx_len;
 static inline HAL_StatusTypeDef HAL_UART_Transmit_DMA(UART_HandleTypeDef *h, uint8_t *p, uint16_t n)
-{ (void)h; (void)p; (void)n; return HAL_OK; }
+{ uint16_t i; (void)h; if (n > 128U) { n = 128U; } for (i = 0U; i < n; i++) { sim_tx_buf[i] = p[i]; }
+  sim_tx_len = n; return HAL_OK; }
 
 /* ---------- UART RX + DMA vong tron (lenh PC -> STM32): mo phong khong nhan byte nao ---------- */
 static DMA_Stream_TypeDef sim_dma2_stream2;

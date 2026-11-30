@@ -99,7 +99,7 @@ typedef struct __attribute__((packed))
     float    rpm2;          /* toc do thuc dong co 2 (encoder) */
     int16_t  duty1_x100;    /* duty dong co 1 (% x 100) */
     int16_t  duty2_x100;
-    uint8_t  status;        /* bit0 armed, bit1-2 fault, bit3 auto_arm, bit4-5 mode */
+    uint8_t  status;        /* bit0 armed, bit1-2 fault, bit3 auto_arm, bit4-6 mode, bit7 = 0 */
     uint8_t  reserved;      /* so lenh tu PC da nhan (dem vong 0..255) */
     float    x_m;           /* vi tri xe tu encoder (m), 0 = luc khoi dong, duong = tien */
     float    v_mps;         /* toc do xe (m/s) = trung binh 2 banh */
@@ -1417,7 +1417,7 @@ static void Telemetry_Send(void)
     f->status     = (uint8_t)(((g_armed != 0U) ? 0x01U : 0x00U)
                             | ((uint8_t)(g_fault & 0x03U) << 1)
                             | ((g_auto_arm != 0U) ? 0x08U : 0x00U)
-                            | ((uint8_t)(g_test_mode & 0x03U) << 4));
+                            | ((uint8_t)(g_test_mode & 0x07U) << 4));   /* mode 0-4 (TEST_NN = 4) */
     f->reserved   = (uint8_t)g_cmd_ok;   /* so lenh PC da nhan (mod 256) -> PC kiem tra duong xuong */
     f->x_m         = g_x_m;
     f->v_mps       = g_v_mps;
