@@ -1,0 +1,331 @@
+{
+  "feature_name": "nn-balance-policy",
+  "created_at": "2026-11-30T17:23:32+07:00",
+  "updated_at": "2026-11-30T19:44:30+07:00",
+  "language": "vi",
+  "status": "in_progress",
+  "phase": "ready",
+  "current_phase": "develop",
+  "priority": "P2",
+  "effort": "~45h code + 2-4h may chay",
+  "tags": [
+    "firmware",
+    "stm32",
+    "mujoco",
+    "neural-network",
+    "reinforcement-learning",
+    "imitation-learning"
+  ],
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "scope_lock": {
+    "source": "Lap ke hoach build va train mang no-ron 8x32x32x1 (8 dau vao: theta, dtheta/dt, v, x (kep +-1 m), delta_omega = rpm1 - rpm2, v_cmd, a(t-1), a(t-2); 32x32 lop an; 1 dau ra = duty PWM dieu khien 2 dong co) voi cac thong so khop trong code; train bang mo phong MuJoCo voi thong so vat ly da khop gan nhat voi thuc te.",
+    "scope_level": "Hold",
+    "user_decisions": {
+      "training_method": "BC (bat chuoc chuoi PID hien co) roi tinh chinh PPO voi ngau nhien hoa thong so vat ly",
+      "wheel_difference": "1 dau ra duty chung u; them PI lech huong co dien: duty1 = u + u_yaw, duty2 = u - u_yaw; delta_omega van la dau vao NN",
+      "v_cmd_source": "bien Watch g_v_cmd_mps, mac dinh 0; khong doi giao thuc PC; dau vao x = x - x_ref voi x_ref tich phan v_cmd",
+      "python_env": ".venv trong repo (them ziglang vi may khong co gcc)",
+      "acceptance_thresholds": "giu nguyen requirements 7.3",
+      "steady_state_offset": "R7-01 phat hien -> dung va hoi nguoi dung, khong tu doi kien truc"
+    },
+    "in_scope": [
+      "Che do firmware TEST_NN (4) trong main.c: vector quan sat 8 phan tu chuan hoa, suy luan MLP 8-32-32-1 tanh bang C, duty chung + PI lech huong, chu ky NN_DIV",
+      "Bao ve an toan rieng cho che do NN (Can_Arm, nga, chay qua toc do, NaN, mo hinh chua hop le); giu nguyen moi gioi han an toan hien co",
+      "Giu chuoi PID (TEST_BALANCE) lam du phong va lam giao vien cho BC",
+      "fw_build.py / sim_fw.py: moc hanh dong ngoai (chi khi SIM_BUILD), bat doi xung 2 banh, bien dich lai khi trong so doi",
+      "Moi truong gymnasium boc FwSim (code C that), ngau nhien hoa thong so quanh bo da khop 30/11, luon bat do ro hop so",
+      "Thu du lieu giao vien + huan luyen BC (torch)",
+      "Tinh chinh PPO (stable-baselines3) khoi tao tu BC",
+      "Xuat trong so sang header C + kiem tra C khop torch",
+      "Bo kich ban danh gia trong mo phong, so voi PID",
+      "Telemetry: truong mode 3 bit + FAULT_NN, cap nhat protocol.py / sim_esp32.py / app.py",
+      "Do ngan sach thoi gian (ISR, suy luan NN, toc do mo phong)",
+      "Manifest tai lap + cong kiem tra tong hop"
+    ],
+    "out_of_scope": [
+      "Lenh PC dat v_cmd (0x16) va nut bat NN tren app PC",
+      "Tang toc mo phong (toi uu _mpu_sample...) tru khi nguoi dung duyet rieng",
+      "So sanh nhieu kien truc mang / tan so (ngoai spike chon NN_DIV)",
+      "Mang hoi quy (RNN/LSTM), luong tu hoa int8, CMSIS-NN / STM32Cube.AI",
+      "Re hai banh (yaw) theo lenh, dieu khien huong",
+      "Nap va chay thu tren xe that (nguoi dung lam bang Keil; spec chi cung cap quy trinh + bao ve)",
+      "Sua co khi do ro hop so"
+    ],
+    "expansion_policy": "requires-user-approval"
+  },
+  "dependencies": {
+    "blockedBy": [],
+    "blocks": []
+  },
+  "task_files": [
+    "tasks/task-R0-01-python-deps-and-nn-scaffold.md",
+    "tasks/task-R1-01-firmware-nn-obs-vcmd-teacher.md",
+    "tasks/task-R1-02-firmware-test-nn-mlp-yaw.md",
+    "tasks/task-R2-01-firmware-nn-safety-guards.md",
+    "tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md",
+    "tasks/task-R3-02-gym-env-randomization-reward.md",
+    "tasks/task-R4-00-spike-bc-feasibility.md",
+    "tasks/task-R4-01-bc-teacher-data-and-training.md",
+    "tasks/task-R5-01-ppo-finetune-from-bc.md",
+    "tasks/task-R6-01-export-c-header-and-parity.md",
+    "tasks/task-R7-01-evaluation-suite-vs-pid.md",
+    "tasks/task-R8-01-telemetry-mode-bits.md",
+    "tasks/task-R9-01-performance-budget-and-bench.md",
+    "tasks/task-R10-01-gate-script-and-manifests.md"
+  ],
+  "task_registry": {
+    "tasks/task-R0-01-python-deps-and-nn-scaffold.md": {
+      "id": "R0-01",
+      "title": "Thư viện Python + khung thư mục `sim_mujoco/nn/` + mốc hồi quy",
+      "status": "done",
+      "dependencies": [],
+      "blocker": null,
+      "started_at": "2026-11-30T19:36:01+07:00",
+      "completed_at": "2026-11-30T19:44:30+07:00",
+      "last_updated_at": "2026-11-30T19:44:30+07:00",
+      "owner": "claude",
+      "parallel": false
+    },
+    "tasks/task-R1-01-firmware-nn-obs-vcmd-teacher.md": {
+      "id": "R1-01",
+      "title": "Firmware – vector quan sát, tích phân v_cmd, nhãn giáo viên ở `TEST_BALANCE`",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R4-00-spike-bc-feasibility.md",
+        "tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R1-02-firmware-test-nn-mlp-yaw.md": {
+      "id": "R1-02",
+      "title": "Firmware – chế độ `TEST_NN`: MLP C, header trọng số giữ chỗ, PI lệch hướng, móc `SIM_BUILD`",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R1-01-firmware-nn-obs-vcmd-teacher.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R2-01-firmware-nn-safety-guards.md": {
+      "id": "R2-01",
+      "title": "Firmware – bảo vệ an toàn cho chế độ `TEST_NN`",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R1-02-firmware-test-nn-mlp-yaw.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md": {
+      "id": "R3-01",
+      "title": "`fw_build.py` + `FwSim` – header trọng số, `SIM_BUILD`, tách ngắt cho hành động ngoài, bất đối xứng bánh",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R0-01-python-deps-and-nn-scaffold.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": true
+    },
+    "tasks/task-R3-02-gym-env-randomization-reward.md": {
+      "id": "R3-02",
+      "title": "`BalanceEnv` (gymnasium) – ngẫu nhiên hoá, nhiễu loạn, thưởng, VecEnv",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R2-01-firmware-nn-safety-guards.md",
+        "tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R4-00-spike-bc-feasibility.md": {
+      "id": "R4-00",
+      "title": "Spike – BC có cân bằng được không, chọn `NN_DIV` (1 ms hay 5 ms), đo tốc độ mô phỏng",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R0-01-python-deps-and-nn-scaffold.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": true
+    },
+    "tasks/task-R4-01-bc-teacher-data-and-training.md": {
+      "id": "R4-01",
+      "title": "Thu dữ liệu giáo viên (chuỗi PID) + train BC",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R3-02-gym-env-randomization-reward.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R5-01-ppo-finetune-from-bc.md": {
+      "id": "R5-01",
+      "title": "Tinh chỉnh PPO từ chính sách BC",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R4-01-bc-teacher-data-and-training.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R6-01-export-c-header-and-parity.md": {
+      "id": "R6-01",
+      "title": "Xuất trọng số sang header C + kiểm tra khớp C ↔ torch",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R4-01-bc-teacher-data-and-training.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": true
+    },
+    "tasks/task-R7-01-evaluation-suite-vs-pid.md": {
+      "id": "R7-01",
+      "title": "Bộ đánh giá S1–S5 – NN (MLP C) so với PID",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R6-01-export-c-header-and-parity.md",
+        "tasks/task-R5-01-ppo-finetune-from-bc.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    },
+    "tasks/task-R8-01-telemetry-mode-bits.md": {
+      "id": "R8-01",
+      "title": "Telemetry – trường mode 3 bit, `FAULT_NN`, hiển thị trên app PC",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R2-01-firmware-nn-safety-guards.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": true
+    },
+    "tasks/task-R9-01-performance-budget-and-bench.md": {
+      "id": "R9-01",
+      "title": "Ngân sách hiệu năng – ước lượng chu kỳ MLP trên Cortex-M4F, đo thông lượng mô phỏng",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R3-02-gym-env-randomization-reward.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": true
+    },
+    "tasks/task-R10-01-gate-script-and-manifests.md": {
+      "id": "R10-01",
+      "title": "Cổng kiểm tra tổng hợp `check_nn_all.py` + truy nguồn gốc mô hình",
+      "status": "pending",
+      "dependencies": [
+        "tasks/task-R7-01-evaluation-suite-vs-pid.md",
+        "tasks/task-R8-01-telemetry-mode-bits.md",
+        "tasks/task-R9-01-performance-budget-and-bench.md"
+      ],
+      "blocker": null,
+      "started_at": null,
+      "completed_at": null,
+      "last_updated_at": "2026-11-30T17:51:34+07:00",
+      "owner": null,
+      "parallel": false
+    }
+  },
+  "blocker": null,
+  "progress": {
+    "init": "done",
+    "requirements": "done",
+    "research": "done",
+    "design": "done",
+    "tasks": "done",
+    "code": "in_progress",
+    "test": "pending",
+    "review": "done"
+  },
+  "timestamps": {
+    "init": "2026-11-30T17:23:32+07:00",
+    "requirements_done": "2026-11-30T17:25:50+07:00",
+    "research_done": "2026-11-30T17:30:35+07:00",
+    "design_done": "2026-11-30T17:30:35+07:00",
+    "tasks_done": "2026-11-30T17:40:02+07:00",
+    "code_done": null,
+    "test_done": null,
+    "review_done": "2026-11-30T17:51:34+07:00",
+    "validation_done": "2026-11-30T17:51:34+07:00"
+  },
+  "design_context": {
+    "discovery_mode": "light",
+    "discovery_reason": "Mo rong he thong co san (them case TEST_NN vao Control_Step, boc FwSim co san); co hop dong runtime/artifact sinh ra nen dien day du Canonical Contracts C1-C10",
+    "validation_recommended": true
+  },
+  "validation": {
+    "status": "completed",
+    "session_count": 1,
+    "questions_asked": 8,
+    "last_validated_at": "2026-11-30T17:51:34+07:00",
+    "red_team": {
+      "findings": 11,
+      "accepted": 8,
+      "rejected": 3,
+      "report": "reports/red-team-report.md"
+    },
+    "log": "reports/validate-log.md"
+  },
+  "ready_for_implementation": true
+}

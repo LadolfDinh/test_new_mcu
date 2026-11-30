@@ -1,0 +1,13 @@
+# Thu vien cho pipeline mang no-ron (sim_mujoco/nn). Cai vao .venv trong repo:
+#   python -m venv .venv
+#   .venv/Scripts/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   .venv/Scripts/python -m pip install -r sim_mujoco/nn/requirements.txt
+# torch ban CPU la du: mang chi 1 377 tham so, nut that la mo phong.
+torch>=2.8
+gymnasium>=1.0,<2.0
+stable-baselines3>=2.9,<2.10
+numpy>=2.5
+matplotlib>=3.11
+mujoco>=4.0
+# may khong co gcc: fw_build.py bien dich DLL mo phong bang "python -m ziglang cc"
+ziglang

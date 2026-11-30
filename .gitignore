@@ -41,6 +41,9 @@ sim_mujoco/build/*
 !sim_mujoco/build/fw_sim.dll
 !sim_mujoco/build/fw_sim.dll.stamp
 
+# ===== Mang no-ron (sim_mujoco/nn) - ket qua train/danh gia: chi models/ duoc commit =====
+sim_mujoco/nn/runs/
+
 # ===== pc_monitor - log chạy thực tế (app tự tạo lại thư mục logs/) =====
 pc_monitor/logs/
 
