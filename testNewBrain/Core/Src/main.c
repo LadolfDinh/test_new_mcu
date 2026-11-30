@@ -242,6 +242,7 @@ typedef struct __attribute__((packed))
 #define TEST_OPEN_LOOP          1U  /* 2 dong co chay duty co dinh g_test_duty (%) */
 #define TEST_SPEED_PID          2U  /* 2 PID dong co cung bam g_test_rpm -> dung de chinh PID dong co */
 #define TEST_BALANCE            3U  /* PID goc -> toc do dat -> 2 PID dong co (can bang) */
+#define TEST_NN                 4U  /* mang no-ron 8x32x32x1 -> duty chung + PI lech huong (spec nn-balance-policy) */
 
 #define FALL_ANGLE_DEG          30.0f    /* vuot goc nay -> tat dong co (giong xe cu) */
 #define ARM_ANGLE_DEG           10.0f    /* che do can bang: chi bat duoc dong co khi |goc - goc dat| < 10 do */
@@ -327,6 +328,23 @@ typedef struct __attribute__((packed))
 #define CMD_TIMEOUT_MS          500U     /* PC_RPM_TEST: 0.5 s khong co lenh (mat WiFi / tat app) -> toc do dat = 0 */
 #define CMD_RX_BUF              256U     /* bo dem vong DMA (921600 baud -> toi da ~92 byte moi 1 ms) */
 #define CMD_MAX_PAYLOAD         16U
+
+/* ================= MANG NO-RON 8x32x32x1 (che do TEST_NN) - quan sat dung chung ================= */
+/* 8 dau vao g_nn_obs[] da chuan hoa, moi phan tu kep +-NN_OBS_CLIP. PHAI khop sim_mujoco/nn (spec
+   nn-balance-policy, design.md Contract C1) - mo phong DOC lai g_nn_obs nen train = chay that:
+     0: (goc - goc dat) / 10 do        1: gyro / 200 do/s          2: v / 0.5 m/s
+     3: kep(x - x_dat, +-1 m) / 1 m     4: (rpm1 - rpm2) / 50 rpm   5: v_cmd / 0.5 m/s
+     6: a(t-1), 7: a(t-2) = lenh (-1..1) da ap o 2 buoc NN truoc (che do PID: duty trung binh chuan hoa)
+   Doi bat ky dong nao -> tang NN_OBS_VER va train lai (header trong so cu se bao loi khi build).  */
+#define NN_DIV                  5U       /* 1 buoc NN moi 5 ngat TIM6 = 5 ms (200 Hz) - chon boi spike R4-00 */
+#define NN_OBS_VER              1U
+#define NN_OBS_CLIP             5.0f
+#define NN_SC_ANGLE_DEG         10.0f
+#define NN_SC_GYRO_DPS          200.0f
+#define NN_SC_V_MPS             0.5f
+#define NN_X_CLAMP_M            1.0f     /* mang chi thay sai so vi tri trong +-1 m */
+#define NN_SC_DW_RPM            50.0f
+#define NN_V_CMD_MAX_MPS        0.20f    /* gioi han toc do muon chay g_v_cmd_mps (m/s) */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -381,6 +399,11 @@ volatile float g_x_m             = 0.0f;  /* vi tri xe (m) = trung binh 2 banh, 
 volatile float g_v_mps           = 0.0f;  /* toc do xe (m/s) */
 volatile float g_x_ref_m         = 0.0f;  /* vi tri dat (m), PC doi bang thanh keo (lenh 0x14) */
 volatile float g_ang_ref_deg     = BAL_SETPOINT_DEG;  /* goc dat that cua PID goc = g_bal_setpoint_deg + PID vi tri */
+volatile float g_v_cmd_mps       = 0.0f;  /* toc do muon chay (m/s), 0 = dung yen: tich phan vao g_x_ref_m (che do 3, 4) */
+
+/* ---- mang no-ron (spec nn-balance-policy) ---- */
+volatile float g_nn_obs[8];               /* 8 dau vao mang da chuan hoa - nguon DUY NHAT cho firmware va mo phong */
+volatile float g_nn_teacher_u    = 0.0f;  /* che do PID: duty trung binh 2 dong co / DUTY_MAX (nhan hoc bat chuoc) */
 
 volatile uint8_t  g_mpu_whoami    = 0U;   /* MPU6050 that = 0x68 */
 volatile uint32_t g_mpu_err_total = 0U;   /* tong so lan doc I2C loi */
@@ -416,6 +439,9 @@ static TxBuf_t   s_tx;                  /* bo dem DMA: phai ton tai suot luc dan
 static uint8_t   s_params_pending = 1U; /* 1 = gui kem khung tham so o lan gui toi (khoi dong: 1) */
 static int32_t   s_x_zero_counts  = 0;  /* tong count 2 banh tai moc x = 0 (0 = cho khoi dong; doi bang lenh 0x15) */
 static uint8_t   s_x_zero_events  = 0U; /* so lan dat moc (gui ve PC trong khung tham so) */
+static float     s_nn_a1          = 0.0f; /* lenh (-1..1) da ap o buoc NN truoc = a(t-1) */
+static float     s_nn_a2          = 0.0f; /* a(t-2) */
+static uint8_t   s_nn_div         = 0U;  /* dem ngat trong 1 buoc NN (0 = ngat nay la buoc NN) */
 /* ---- lenh tu PC (xem trong Watch) ---- */
 volatile uint32_t g_cmd_ok         = 0U;    /* so lenh hop le da nhan (gui ve PC o byte 'reserved' cua telemetry) */
 volatile uint32_t g_cmd_bad        = 0U;    /* khung sai CRC / sai do dai / type la */
@@ -981,12 +1007,42 @@ static uint8_t Mpu6050_Update(void)
     return 1U;
 }
 
+/* ============================ MANG NO-RON: quan sat (dung chung che do PID va NN) ============================ */
+/* Toc do muon chay da kep; = 0 khi vi tri dat da cham +-POS_REF_MAX_M theo chieu chay (khong vuot gioi han an toan) */
+static float NN_VcmdEff(void)
+{
+    float v = Clampf(g_v_cmd_mps, -NN_V_CMD_MAX_MPS, NN_V_CMD_MAX_MPS);
+
+    if (((v > 0.0f) && (g_x_ref_m >= POS_REF_MAX_M)) || ((v < 0.0f) && (g_x_ref_m <= -POS_REF_MAX_M)))
+    {
+        v = 0.0f;
+    }
+    return v;
+}
+
+/* 8 dau vao mang (Contract C1) -> g_nn_obs[]. Goi o buoc NN, SAU khi rpm/x/v va x dat da cap nhat. */
+static void NN_ComputeObs(float v_cmd_eff)
+{
+    float e_x = Clampf(g_x_m - g_x_ref_m, -NN_X_CLAMP_M, NN_X_CLAMP_M);
+
+    g_nn_obs[0] = Clampf((g_angle_deg - g_bal_setpoint_deg) / NN_SC_ANGLE_DEG, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[1] = Clampf(g_gyro_dps / NN_SC_GYRO_DPS, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[2] = Clampf(g_v_mps / NN_SC_V_MPS, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[3] = Clampf(e_x / NN_X_CLAMP_M, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[4] = Clampf((g_rpm1 - g_rpm2) / NN_SC_DW_RPM, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[5] = Clampf(v_cmd_eff / NN_SC_V_MPS, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[6] = Clampf(s_nn_a1, -NN_OBS_CLIP, NN_OBS_CLIP);
+    g_nn_obs[7] = Clampf(s_nn_a2, -NN_OBS_CLIP, NN_OBS_CLIP);
+}
+
 /* ============================ DIEU KHIEN (moi 1 ms) ============================ */
 static void Control_Step(uint8_t angle_ok)
 {
     float   d1 = 0.0f, d2 = 0.0f;
     float   rpm_ref = 0.0f;
     float   e_rad, e_x, ang_ref;
+    float   v_eff   = 0.0f;
+    uint8_t nn_step = 0U;
     uint8_t mode  = g_test_mode;
     uint8_t armed = g_armed;
 
@@ -999,6 +1055,14 @@ static void Control_Step(uint8_t angle_ok)
     g_x_m   = 0.5f * (float)(g_enc1.count + g_enc2.count - s_x_zero_counts) * M_PER_COUNT;
     g_v_mps = 0.5f * (g_rpm1 + g_rpm2) * RPM_TO_MPS;
     g_ang_ref_deg = g_bal_setpoint_deg;     /* mac dinh; che do can bang cong them PID vi tri ben duoi */
+
+    /* 1c) toc do muon chay v_cmd -> tich phan vao vi tri dat (che do can bang PID va NN).
+           v_cmd = 0 -> cong 0.0f -> x dat giu nguyen tung bit (che do PID khong doi). */
+    if ((armed != 0U) && ((mode == TEST_BALANCE) || (mode == TEST_NN)))
+    {
+        v_eff     = NN_VcmdEff();
+        g_x_ref_m = Clampf(g_x_ref_m + v_eff * CTRL_TS, -POS_REF_MAX_M, POS_REF_MAX_M);
+    }
 
     /* 2) bao ve o che do can bang: mat cam bien hoac nga -> tat dong co */
     if ((armed != 0U) && (mode == TEST_BALANCE))
@@ -1023,6 +1087,9 @@ static void Control_Step(uint8_t angle_ok)
         PID_Reset(&g_pid_bal);
         PID_Reset(&g_pid1);
         PID_Reset(&g_pid2);
+        s_nn_a1  = 0.0f;                    /* mang no-ron: xoa lich su lenh, ngat armed dau tien la buoc NN */
+        s_nn_a2  = 0.0f;
+        s_nn_div = 0U;
     }
     s_armed_prev = armed;
     s_mode_prev  = mode;
@@ -1033,6 +1100,14 @@ static void Control_Step(uint8_t angle_ok)
         g_rpm_ref         = 0.0f;
         Motor_StopAll();
         return;
+    }
+
+    /* 3b) nhip mang no-ron: 1 buoc NN moi NN_DIV ngat; quan sat tinh truoc PID / mang (cung trang thai cam bien) */
+    nn_step  = (s_nn_div == 0U) ? 1U : 0U;
+    s_nn_div = (uint8_t)((s_nn_div + 1U) % NN_DIV);
+    if ((nn_step != 0U) && ((mode == TEST_BALANCE) || (mode == TEST_NN)))
+    {
+        NN_ComputeObs(v_eff);
     }
 
     /* 4) toc do dat theo che do */
@@ -1088,6 +1163,15 @@ static void Control_Step(uint8_t angle_ok)
     g_rpm_ref = rpm_ref;
     Motor_Set(1U, d1);
     Motor_Set(2U, d2);
+
+    /* 6) che do PID: nhan cho hoc bat chuoc = duty trung binh 2 dong co (chuan hoa), cung nhip buoc NN.
+          Chi doc g_duty1/2 -> khong anh huong PID. */
+    if ((nn_step != 0U) && (mode == TEST_BALANCE))
+    {
+        g_nn_teacher_u = Clampf(0.5f * (g_duty1 + g_duty2) / DUTY_MAX_PCT, -1.0f, 1.0f);
+        s_nn_a2        = s_nn_a1;
+        s_nn_a1        = g_nn_teacher_u;
+    }
 }
 
 /* ============================ TELEMETRY -> ESP32 ============================ */
