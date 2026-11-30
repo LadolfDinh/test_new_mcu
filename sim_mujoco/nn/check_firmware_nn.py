@@ -397,7 +397,33 @@ def case_version_guard() -> bool:
     return ok
 
 
+def case_boot_mode() -> bool:
+    """BOOT_TEST_NN 0 (mac dinh) -> bat nguon o TEST_BALANCE; 1 -> TEST_NN; 1 + header giu cho -> loi bien dich."""
+    import re
+    import fw_build
+    fc = common.fw_constants().require(['TEST_NN', 'TEST_BALANCE'])
+    mc, mh = common.main_paths()
+    d = common.RUNS_DIR / 'test_bootnn'
+    d.mkdir(parents=True, exist_ok=True)
+    src = mc.read_text(encoding='utf-8')
+    src1, n = re.subn(r'#define BOOT_TEST_NN\s+0U', '#define BOOT_TEST_NN            1U', src, count=1)
+    (d / 'main.c').write_text(src1, encoding='utf-8', newline='\n')
+    fw0 = fw_build.Firmware(tag='safetytest', inc_dir=test_header_dir(True))
+    m0 = fw0.get('g_test_mode', U8)
+    fw1 = fw_build.Firmware(str(d / 'main.c'), str(mh), tag='bootnn', inc_dir=test_header_dir(True))
+    m1 = fw1.get('g_test_mode', U8)
+    del fw0, fw1
+    try:
+        fw_build.build(str(d / 'main.c'), str(mh), quiet=True, tag='bootnn_ph', inc_dir=test_header_dir(False))
+        err = False
+    except RuntimeError as e:
+        err = 'ban giu cho' in str(e)
+    print(f'  boot_mode: BOOT_TEST_NN 0 -> g_test_mode {m0}; 1 -> {m1}; 1 + header giu cho -> loi bien dich: {err}')
+    return n == 1 and m0 == int(fc['TEST_BALANCE']) and m1 == int(fc['TEST_NN']) and err
+
+
 CASES: dict[str, Callable[[], bool]] = {
+    'boot_mode': case_boot_mode,
     'obs_formula': case_obs_formula,
     'history': case_history,
     'vcmd': case_vcmd,

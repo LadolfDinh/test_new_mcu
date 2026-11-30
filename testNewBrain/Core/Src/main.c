@@ -316,6 +316,8 @@ typedef struct __attribute__((packed))
    PC: pc_monitor/protocol.py build_set_rpm(). ESP32 chuyen nguyen goi AA 55 xuong nen khong can nap lai. */
 #define PC_RPM_TEST             0U       /* TAM THOI: 1 = che do 2 (2 PID dong co), toc do dat lay tu can gat tren PC
                                             0 = nhu cu (che do can bang; lenh van duoc dem nhung khong dung)        */
+#define BOOT_TEST_NN            0U       /* 1 = bat nguon vao thang che do NN (TEST_NN, mang no-ron) - khong can Watch;
+                                            0 = can bang PID nhu cu. Van doi duoc g_test_mode trong Watch.          */
 #define CMD_TYPE_SET_RPM        0x10U    /* payload 4 byte: float32 rpm (little-endian) */
 #define CMD_TYPE_SET_BAL        0x11U    /* payload 16 byte: float32 kp, ki, kd, goc dat (do) -> PID goc */
 #define CMD_TYPE_GET_PARAMS     0x12U    /* payload 0: PC hoi -> STM32 gui khung tham so 0x02 */
@@ -363,6 +365,12 @@ typedef struct __attribute__((packed))
 #if (NN_TRAINED_OBS_VER != NN_OBS_VER) || (NN_TRAINED_DIV != NN_DIV)
 #error "nn_policy_weights.h khong khop NN_OBS_VER / NN_DIV: train lai hoac xuat lai trong so"
 #endif
+#if (BOOT_TEST_NN != 0U) && (NN_MODEL_VALID == 0U)
+#error "BOOT_TEST_NN = 1 nhung nn_policy_weights.h la ban giu cho (chua co mo hinh): xe se khong chay"
+#endif
+#if (BOOT_TEST_NN != 0U) && (PC_RPM_TEST != 0U)
+#error "BOOT_TEST_NN va PC_RPM_TEST khong bat cung luc"
+#endif
 /* Moc mo phong (#ifdef SIM_BUILD) chi dung tren PC: bat trong Keil thi firmware se cho Python o moi buoc NN */
 #if defined(SIM_BUILD) && defined(__ARMCC_VERSION)
 #error "SIM_BUILD chi dung cho mo phong"
@@ -386,7 +394,8 @@ DMA_HandleTypeDef hdma_usart1_tx;
 
 /* USER CODE BEGIN PV */
 /* ---- Xem / chinh truc tiep trong cua so Watch cua Keil khi Debug ---- */
-volatile uint8_t  g_test_mode        = (PC_RPM_TEST != 0U) ? TEST_SPEED_PID : TEST_BALANCE;  /* che do (TEST_xxx) */
+volatile uint8_t  g_test_mode        = (PC_RPM_TEST != 0U) ? TEST_SPEED_PID
+                                     : ((BOOT_TEST_NN != 0U) ? TEST_NN : TEST_BALANCE);  /* che do (TEST_xxx) */
 volatile float    g_test_duty        = 30.0f;             /* %   - TEST_OPEN_LOOP */
 volatile float    g_test_rpm         = (PC_RPM_TEST != 0U) ? 0.0f : 40.0f;  /* rpm - TEST_SPEED_PID (PC_RPM_TEST: tu can gat PC) */
 volatile float    g_bal_setpoint_deg = BAL_SETPOINT_DEG;  /* goc dat - chinh de tim diem can bang */
