@@ -1,0 +1,30 @@
+{
+  "episode_s": 15.0,
+  "nominal": false,
+  "disturb": true,
+  "arm_timeout_s": 5.0,
+  "reward": {
+    "alive": 1.0,
+    "theta": 1.0,
+    "omega": 0.05,
+    "x": 1.0,
+    "v": 0.5,
+    "u": 0.05,
+    "du": 2.0,
+    "dw": 0.05,
+    "r_fall": -100.0
+  },
+  "disturbance": {
+    "push_rate_hz": 0.2,
+    "push_force_n": [0.3, 1.5],
+    "push_dur_s": [0.05, 0.2],
+    "xref_p": 0.5,
+    "xref_t_s": [2.0, 8.0],
+    "xref_dx_m": 0.3,
+    "xref_abs_max_m": 1.5,
+    "vcmd_p": 0.3,
+    "vcmd_v_mps": 0.2,
+    "vcmd_t_s": [2.0, 8.0],
+    "vcmd_dur_s": [2.0, 5.0]
+  }
+}
