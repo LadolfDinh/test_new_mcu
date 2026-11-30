@@ -14,8 +14,8 @@ import gc
 import glob
 import json
 import os
+import re
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -52,12 +52,34 @@ class EnvConfig:
         return dict(self.__dict__)
 
 
+def _pid_alive(pid: int) -> bool:
+    """Tien trinh pid con chay? (Windows: KHONG dung os.kill(pid, 0) - lenh do TerminateProcess)."""
+    if os.name != 'nt':
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5            # bi tu choi quyen = van ton tai
+    code = ctypes.c_ulong()
+    ok = k32.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
+    k32.CloseHandle(ctypes.c_void_p(h))
+    return bool(ok) and code.value == 259              # STILL_ACTIVE
+
+
 def _cleanup_stale_dlls() -> None:
-    """Xoa ban sao DLL inst_* cua tien trinh da thoat (file dang duoc nap -> Windows tu choi xoa, bo qua)."""
+    """Xoa ban sao DLL inst_<pid>_* cua tien trinh DA THOAT. Khong dong vao file cua tien trinh dang chay: giua luc
+    chep va luc nap DLL (fw_build.Firmware) file chua bi khoa -> xoa luc do lam tien trinh kia nap loi."""
     import fw_build
-    mine = 'inst_%d_' % os.getpid()
     for f in glob.glob(os.path.join(fw_build.BUILD, 'inst_*')):
-        if os.path.basename(f).startswith(mine):
+        m = re.match(r'inst_(\d+)_', os.path.basename(f))
+        if not m or int(m.group(1)) == os.getpid() or _pid_alive(int(m.group(1))):
             continue
         try:
             os.remove(f)
@@ -211,10 +233,69 @@ def make_env(rank: int, cfg_dict: dict[str, Any], mode: str = 'nn') -> BalanceEn
     return BalanceEnv(EnvConfig(**cfg_dict), mode=mode)  # type: ignore[arg-type]
 
 
+def _vec_worker(remote: Any, parent_remote: Any, cfg_dict: dict[str, Any], mode: str) -> None:
+    """Cung giao thuc lenh voi _worker cua SB3 SubprocVecEnv, nhung module nay khong nap torch/SB3:
+    worker cua SB3 nap ca torch (~250 MB/tien trinh) - 10 env + danh gia vuot RAM con trong cua may."""
+    parent_remote.close()
+    env = BalanceEnv(EnvConfig(**cfg_dict), mode=mode)  # type: ignore[arg-type]
+    reset_info: dict[str, Any] = {}
+    while True:
+        try:
+            cmd, data = remote.recv()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if cmd == 'step':
+            obs, rew, term, trunc, info = env.step(data)
+            done = term or trunc
+            info['TimeLimit.truncated'] = trunc and not term
+            if done:
+                info['terminal_observation'] = obs
+                obs, reset_info = env.reset()
+            remote.send((obs, rew, done, info, reset_info))
+        elif cmd == 'reset':
+            obs, reset_info = env.reset(seed=data[0], **({'options': data[1]} if data[1] else {}))
+            remote.send((obs, reset_info))
+        elif cmd == 'close':
+            env.close()
+            remote.close()
+            break
+        elif cmd == 'get_spaces':
+            remote.send((env.observation_space, env.action_space))
+        elif cmd == 'env_method':
+            remote.send(getattr(env, data[0])(*data[1], **data[2]))
+        elif cmd == 'get_attr':
+            remote.send(getattr(env, data))
+        elif cmd == 'has_attr':
+            remote.send(hasattr(env, data))
+        elif cmd == 'set_attr':
+            remote.send(setattr(env, data[0], data[1]))  # type: ignore[func-returns-value]
+        elif cmd == 'is_wrapped':
+            remote.send(False)
+        else:
+            raise NotImplementedError(f'`{cmd}` chua ho tro trong worker')
+
+
 def make_vec_env(n_envs: int, cfg: EnvConfig, seed: int, mode: str = 'nn'):
-    """SubprocVecEnv (spawn - Windows), env thu i co seed = seed + i."""
-    from stable_baselines3.common.vec_env import SubprocVecEnv
-    fns = [partial(make_env, i, cfg.as_dict(), mode) for i in range(n_envs)]
-    venv = SubprocVecEnv(fns, start_method='spawn')
+    """SubprocVecEnv (spawn - Windows), env thu i co seed = seed + i; worker khong nap torch (_vec_worker)."""
+    import multiprocessing as mp
+    from stable_baselines3.common.vec_env import SubprocVecEnv, VecEnv
+
+    class LightSubprocVecEnv(SubprocVecEnv):
+        def __init__(self) -> None:          # thay __init__ cua SB3: chi khac ham worker
+            self.waiting = False
+            self.closed = False
+            ctx = mp.get_context('spawn')
+            self.remotes, self.work_remotes = zip(*[ctx.Pipe() for _ in range(n_envs)])
+            self.processes = []
+            for wr, r in zip(self.work_remotes, self.remotes):
+                p = ctx.Process(target=_vec_worker, args=(wr, r, cfg.as_dict(), mode), daemon=True)
+                p.start()
+                self.processes.append(p)
+                wr.close()
+            self.remotes[0].send(('get_spaces', None))
+            obs_space, act_space = self.remotes[0].recv()
+            VecEnv.__init__(self, n_envs, obs_space, act_space)
+
+    venv = LightSubprocVecEnv()
     venv.seed(seed)
     return venv
