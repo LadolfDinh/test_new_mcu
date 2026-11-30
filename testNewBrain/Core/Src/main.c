@@ -260,6 +260,7 @@ typedef struct __attribute__((packed))
 #define FAULT_NONE              0U
 #define FAULT_MPU               1U       /* mat cam bien / loi I2C */
 #define FAULT_FALL              2U       /* nghieng qua FALL_ANGLE_DEG */
+#define FAULT_NN                3U       /* che do NN: dau ra NaN / banh quay qua nhanh / xe troi qua xa / chua co mo hinh */
 
 /* ================= PID GOC (CAN BANG) - lay tu code xe cu ================= */
 /* Vao: sai so goc (rad). Ra: toc do banh dat (rad/s). Ts = 1 ms.
@@ -352,6 +353,11 @@ typedef struct __attribute__((packed))
 #define NN_YAW_KP               1.0f     /* %duty / rpm */
 #define NN_YAW_KI               10.0f    /* %duty / (rpm.s) */
 #define NN_YAW_DUTY_MAX         15.0f    /* gioi han u_yaw (%) */
+
+/* Bao ve rieng che do NN (mang hoc duoc co the sai ngoai vung train) - ngoai cac bao ve chung (nga, mat MPU) */
+#define NN_RPM_TRIP             110.0f   /* rpm: = RPM_REF_MAX + 10, chuoi PID khong bao gio dat qua 100 rpm */
+#define NN_TRIP_MS              200U     /* vuot NN_RPM_TRIP lien tuc 200 ms (200 ngat) -> tat dong co */
+#define NN_X_TRIP_M             1.5f     /* |x - x dat| > 1.5 m -> tat (mang chi thay sai so trong +-1 m) */
 
 /* Header trong so phai duoc train voi dung dinh nghia quan sat va nhip mang hien tai */
 #if (NN_TRAINED_OBS_VER != NN_OBS_VER) || (NN_TRAINED_DIV != NN_DIV)
@@ -468,6 +474,7 @@ static float     s_nn_a1          = 0.0f; /* lenh (-1..1) da ap o buoc NN truoc 
 static float     s_nn_a2          = 0.0f; /* a(t-2) */
 static uint8_t   s_nn_div         = 0U;  /* dem ngat trong 1 buoc NN (0 = ngat nay la buoc NN) */
 static float     s_nn_duty        = 0.0f; /* duty chung (%) giu giua 2 buoc NN */
+static uint16_t  s_nn_trip_ms     = 0U;  /* so ngat lien tiep banh quay qua NN_RPM_TRIP */
 /* ---- lenh tu PC (xem trong Watch) ---- */
 volatile uint32_t g_cmd_ok         = 0U;    /* so lenh hop le da nhan (gui ve PC o byte 'reserved' cua telemetry) */
 volatile uint32_t g_cmd_bad        = 0U;    /* khung sai CRC / sai do dai / type la */
@@ -1103,6 +1110,29 @@ static uint8_t NN_Commit(float y)
     return 1U;
 }
 
+/* Co duoc dung trong so mang khong: header giu cho (NN_MODEL_VALID 0) -> khong. Mo phong train (g_nn_ext): Python
+   cap lenh, khong dung trong so C -> duoc. */
+static uint8_t NN_ModelUsable(void)
+{
+#ifdef SIM_BUILD
+    if (g_nn_ext != 0U) { return 1U; }
+#endif
+#if (NN_MODEL_VALID != 0U)
+    return 1U;
+#else
+    return 0U;
+#endif
+}
+
+/* Dau ra mang la NaN / Inf: tat dong co ngay, bao loi (khong chay tiep voi lenh rac) */
+static void NN_FaultStop(void)
+{
+    s_nn_duty = 0.0f;
+    g_fault   = FAULT_NN;
+    g_armed   = 0U;
+    Motor_StopAll();
+}
+
 /* PI lech huong (moi 1 ms): keo rpm1 - rpm2 ve 0 (thay 2 PID dong co cu), chia duty chung cho 2 banh */
 static void NN_YawSplit(float *d1, float *d2)
 {
@@ -1119,11 +1149,15 @@ void NN_SimApply(float u)
 {
     float d1, d2;
 
-    if (NN_Commit(u) == 0U) { s_nn_duty = 0.0f; }
+    g_nn_wait = 0U;
+    if (NN_Commit(u) == 0U)
+    {
+        NN_FaultStop();
+        return;
+    }
     NN_YawSplit(&d1, &d2);
     Motor_Set(1U, d1);
     Motor_Set(2U, d2);
-    g_nn_wait = 0U;
 }
 #endif
 
@@ -1156,8 +1190,8 @@ static void Control_Step(uint8_t angle_ok)
         g_x_ref_m = Clampf(g_x_ref_m + v_eff * CTRL_TS, -POS_REF_MAX_M, POS_REF_MAX_M);
     }
 
-    /* 2) bao ve o che do can bang: mat cam bien hoac nga -> tat dong co */
-    if ((armed != 0U) && (mode == TEST_BALANCE))
+    /* 2) bao ve o che do can bang (PID va NN): mat cam bien hoac nga -> tat dong co */
+    if ((armed != 0U) && ((mode == TEST_BALANCE) || (mode == TEST_NN)))
     {
         if (angle_ok == 0U)
         {
@@ -1167,6 +1201,25 @@ static void Control_Step(uint8_t angle_ok)
         else if (fabsf(g_angle_deg - g_bal_setpoint_deg) > FALL_ANGLE_DEG)
         {
             g_fault = FAULT_FALL;
+            armed   = 0U;
+        }
+        g_armed = armed;
+    }
+
+    /* 2b) bao ve rieng che do NN: chua co mo hinh, xe troi qua xa (ngoai vung mang thay), banh quay qua nhanh lau */
+    if ((armed != 0U) && (mode == TEST_NN))
+    {
+        if ((fabsf(g_rpm1) > NN_RPM_TRIP) || (fabsf(g_rpm2) > NN_RPM_TRIP))
+        {
+            if (s_nn_trip_ms < 0xFFFFU) { s_nn_trip_ms++; }
+        }
+        else
+        {
+            s_nn_trip_ms = 0U;
+        }
+        if ((NN_ModelUsable() == 0U) || (fabsf(g_x_m - g_x_ref_m) > NN_X_TRIP_M) || (s_nn_trip_ms >= NN_TRIP_MS))
+        {
+            g_fault = FAULT_NN;
             armed   = 0U;
         }
         g_armed = armed;
@@ -1184,6 +1237,7 @@ static void Control_Step(uint8_t angle_ok)
         s_nn_a2   = 0.0f;
         s_nn_div  = 0U;
         s_nn_duty = 0.0f;
+        s_nn_trip_ms = 0U;
     }
     s_armed_prev = armed;
     s_mode_prev  = mode;
@@ -1254,7 +1308,11 @@ static void Control_Step(uint8_t angle_ok)
                 return;
             }
 #endif
-            if (NN_Commit(NN_Forward(g_nn_obs)) == 0U) { s_nn_duty = 0.0f; }
+            if (NN_Commit(NN_Forward(g_nn_obs)) == 0U)
+            {
+                NN_FaultStop();               /* dau ra NaN / Inf -> tat ngay trong ngat nay */
+                return;
+            }
         }
         NN_YawSplit(&d1, &d2);
         break;
@@ -1579,7 +1637,8 @@ static void Control_Tick(void)
 /* ============================ NUT K1 + LED (vong while) ============================ */
 static uint8_t Can_Arm(void)
 {
-    if (g_test_mode != TEST_BALANCE)  { return 1U; }   /* test dong co khong can MPU */
+    if ((g_test_mode != TEST_BALANCE) && (g_test_mode != TEST_NN)) { return 1U; }   /* test dong co khong can MPU */
+    if ((g_test_mode == TEST_NN) && (NN_ModelUsable() == 0U))     { return 0U; }   /* chua co mo hinh that */
     if (s_mpu_err_cnt >= MPU_ERR_MAX) { return 0U; }
     return (fabsf(g_angle_deg - g_bal_setpoint_deg) < ARM_ANGLE_DEG) ? 1U : 0U;
 }

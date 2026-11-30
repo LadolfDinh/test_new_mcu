@@ -225,6 +225,176 @@ def case_reset_on_arm() -> bool:
     return ok_pending and o[6] == 0.0 and o[7] == 0.0 and s.fw.get('g_armed', U8) == 1 and armed_seen == []
 
 
+# ------------------------------ an toan (R2-01) ------------------------------
+def test_header_dir(valid: bool = True) -> str:
+    """Thu muc chua nn_policy_weights.h test: trong so 0, NN_MODEL_VALID = 1 (gia lap 'da co mo hinh')."""
+    d = common.RUNS_DIR / ('test_inc_valid' if valid else 'test_inc_placeholder')
+    d.mkdir(parents=True, exist_ok=True)
+    h = common.NN_HEADER.read_text(encoding='utf-8')
+    import re
+    h = re.sub(r'#define NN_MODEL_VALID\s+\dU', '#define NN_MODEL_VALID      %dU' % int(valid), h)
+    h = re.sub(r'#define NN_MODEL_ID\s+"[^"]*"', '#define NN_MODEL_ID         "safetytest"', h)
+    p = d / 'nn_policy_weights.h'
+    if not p.exists() or p.read_text(encoding='utf-8') != h:
+        p.write_text(h, encoding='utf-8', newline='\n')
+    return str(d)
+
+
+def valid_sim(**kw) -> FwSim:
+    return FwSim(lib_tag='safetytest', inc_dir=test_header_dir(True), **kw)
+
+
+def armed(s: FwSim) -> int:
+    return s.fw.get('g_armed', U8)
+
+
+def fault(s: FwSim) -> int:
+    return s.fw.get('g_fault', U8)
+
+
+def case_no_arm_tilted() -> bool:
+    """TEST_NN (mo hinh hop le) khong tu chay khi xe nghieng 15 do; thang dung thi chay sau ~0.5 s."""
+    s = valid_sim(seed=7, theta0_deg=15.0, mode=4)
+    s.wait_armed(t_max=s.t + 3.0)
+    tilted = armed(s)
+    s2 = valid_sim(seed=7, theta0_deg=0.0, mode=4)
+    s2.wait_armed()
+    print(f'  no_arm_tilted: nghieng 15 do -> armed {tilted} (3 s); thang dung -> armed {armed(s2)}')
+    return tilted == 0 and armed(s2) == 1
+
+
+def case_no_arm_placeholder() -> bool:
+    """Header giu cho: TEST_NN khong arm; ep g_armed = 1 -> ngat sau tat, FAULT_NN. Train (nn_ext) van arm."""
+    s = FwSim(seed=8, theta0_deg=0.0, mode=4, overrides={'LIFTED': True})
+    s.wait_armed(t_max=s.t + 3.0)
+    a0 = armed(s)
+    s.fw.set('g_armed', 1, U8)
+    ticks(s, 2)
+    a1, f1 = armed(s), fault(s)
+    s3 = FwSim(seed=8, theta0_deg=0.0, mode=4, nn_ext=True, overrides={'LIFTED': True})
+    s3.wait_armed()
+    print(f'  no_arm_placeholder: armed {a0}; ep armed -> {a1}, fault {f1}; nn_ext (train) -> armed {armed(s3)}')
+    return a0 == 0 and a1 == 0 and f1 == 3 and armed(s3) == 1
+
+
+def case_fall_trip() -> bool:
+    """Nga qua FALL_ANGLE_DEG o TEST_NN -> tat trong cung ngat, FAULT_FALL."""
+    s = FwSim(seed=9, theta0_deg=0.0, mode=4, nn_ext=True)
+    s.wait_armed()
+    while s.step_to_nn(1.0):
+        s.apply_nn(0.5)
+    L = {k: np.asarray(v) for k, v in s.log.items()}
+    over = np.nonzero(np.abs(L['angle_est'] - 0.0) > 30.0)[0]
+    k = int(over[0]) if len(over) else -1
+    ok = k >= 0 and not bool(L['armed'][k]) and bool(L['armed'][k - 1]) and fault(s) == 2
+    print(f'  fall_trip: |goc| > 30 lan dau o ngat {k} ({L["angle_est"][k]:.1f} do), armed tai do {bool(L["armed"][k])}, '
+          f'fault {fault(s)}')
+    return ok
+
+
+def _run_u(s: FwSim, u: float, t_s: float) -> None:
+    t0 = s.t
+    while s.t - t0 < t_s and armed(s):
+        if s.step_to_nn(t_s):
+            s.apply_nn(u)
+
+
+def case_rpm_trip() -> bool:
+    """Banh > NN_RPM_TRIP (110 rpm) lien tuc 200 ms -> tat, FAULT_NN; 12 V (< 110 rpm) thi khong."""
+    s = nn_sim(seed=10, overrides={'V_BATT': 14.0})          # chi cho test: 14 V de vuot 110 rpm khi nhac banh
+    _run_u(s, 1.0, 3.0)
+    L = {k: np.asarray(v) for k, v in s.log.items()}
+    hi = np.maximum(np.abs(L['rpm1']), np.abs(L['rpm2'])) > 110.0
+    first_hi = int(np.argmax(hi)) if hi.any() else -1
+    off = np.nonzero(~L['armed'].astype(bool))[0]
+    k_off = int(off[0]) if len(off) else -1
+    s2 = nn_sim(seed=10)
+    _run_u(s2, 1.0, 1.0)
+    rmax2 = float(np.max(np.abs(np.asarray(s2.log['rpm1']))))
+    # tat dung o ngat thu 200 cua chuoi lien tuc > 110 rpm (dem ca ngat tat)
+    run_ok = k_off >= 200 and bool(hi[k_off - 199:k_off + 1].all()) and bool(L['armed'][k_off - 1])
+    print(f'  rpm_trip: 14 V: rpm > 110 tu ngat {first_hi}, tat o ngat {k_off}; 200 ngat cuoi truoc khi tat deu > 110: '
+          f'{run_ok}, fault {fault(s)}; 12 V: rpm max {rmax2:.1f}, armed {armed(s2)}')
+    # 12 V nhac banh: toc do tu do ~110 rpm (cham nguong thoang qua) nhung khong lien tuc 200 ms -> khong trip
+    return first_hi >= 0 and run_ok and fault(s) == 3 and armed(s2) == 1
+
+
+def case_nan() -> bool:
+    """Lenh NaN -> tat ngay ngat do, FAULT_NN, duty = 0."""
+    s = nn_sim(seed=11)
+    for _ in range(20):
+        s.step_to_nn(1.0)
+        s.apply_nn(0.6)
+    s.step_to_nn(1.0)
+    s.apply_nn(float('nan'))
+    d1, d2 = s.fw.get('g_duty1'), s.fw.get('g_duty2')
+    print(f'  nan: armed {armed(s)}, fault {fault(s)}, duty {d1}, {d2}')
+    return armed(s) == 0 and fault(s) == 3 and d1 == 0.0 and d2 == 0.0
+
+
+def case_k1() -> bool:
+    """Nhan K1 khi TEST_NN dang chay -> tat va tat tu chay."""
+    import re
+    s = nn_sim(seed=12)
+    hdr = common.main_paths()[1].read_text(encoding='utf-8')
+    pin = 1 << int(re.search(r'#define BTN_K1_Pin GPIO_PIN_(\d+)', hdr).group(1))
+    port = 'ABCDE'.index(re.search(r'#define BTN_K1_GPIO_Port GPIO(\w)', hdr).group(1))
+    s.step_to_nn(1.0)
+    s.apply_nn(0.0)
+    s.fw.lib.sim_set_input(port, pin, 1)           # nhan (keo xuong + nhan = muc cao)
+    for _ in range(120):                            # 60 ms
+        if s.nn_pending:
+            s.apply_nn(0.0)
+        s.step()
+    s.fw.lib.sim_set_input(port, pin, 0)
+    for _ in range(100):
+        if s.nn_pending:
+            s.apply_nn(0.0)
+        s.step()
+    aa = s.fw.get('g_auto_arm', U8)
+    print(f'  k1: armed {armed(s)}, auto_arm {aa}')
+    return armed(s) == 0 and aa == 0
+
+
+def case_x_trip() -> bool:
+    """|x - x dat| > 1.5 m -> tat, FAULT_NN; 1.4 m thi khong."""
+    s = nn_sim(seed=13)
+    s.step_to_nn(1.0)
+    s.apply_nn(0.0)
+    s.fw.set('g_x_ref_m', -1.4)
+    _run_u(s, 0.0, 0.3)
+    a14 = armed(s)
+    s.fw.set('g_x_ref_m', -1.6)
+    _run_u(s, 0.0, 0.3)
+    print(f'  x_trip: x dat -1.4 m -> armed {a14}; -1.6 m -> armed {armed(s)}, fault {fault(s)}')
+    return a14 == 1 and armed(s) == 0 and fault(s) == 3
+
+
+def case_invariants() -> bool:
+    """Gioi han an toan khong doi so voi moc (2.7)."""
+    ch = common.check_safety_defines()
+    print(f'  invariants: gioi han an toan doi: {ch or "khong"}')
+    return ch == []
+
+
+def case_version_guard() -> bool:
+    """Header train voi NN_DIV khac -> bien dich loi #error (2.6)."""
+    import shutil
+    import fw_build
+    d = common.RUNS_DIR / 'test_inc_badver'
+    d.mkdir(parents=True, exist_ok=True)
+    h = common.NN_HEADER.read_text(encoding='utf-8').replace('NN_TRAINED_DIV      %dU' % NN_DIV, 'NN_TRAINED_DIV      99U')
+    (d / 'nn_policy_weights.h').write_text(h, encoding='utf-8', newline='\n')
+    try:
+        fw_build.build(quiet=True, tag='badver', inc_dir=str(d))
+        ok = False
+    except RuntimeError as e:
+        ok = 'khong khop NN_OBS_VER / NN_DIV' in str(e)
+    shutil.rmtree(d, ignore_errors=True)
+    print(f'  version_guard: header NN_TRAINED_DIV 99 -> bien dich loi dung: {ok}')
+    return ok
+
+
 CASES: dict[str, Callable[[], bool]] = {
     'obs_formula': case_obs_formula,
     'history': case_history,
@@ -234,6 +404,15 @@ CASES: dict[str, Callable[[], bool]] = {
     'hold_and_yaw': case_hold_and_yaw,
     'c_forward_zero': case_c_forward_zero,
     'reset_on_arm': case_reset_on_arm,
+    'no_arm_tilted': case_no_arm_tilted,
+    'no_arm_placeholder': case_no_arm_placeholder,
+    'fall_trip': case_fall_trip,
+    'rpm_trip': case_rpm_trip,
+    'nan': case_nan,
+    'k1': case_k1,
+    'x_trip': case_x_trip,
+    'invariants': case_invariants,
+    'version_guard': case_version_guard,
 }
 
 
