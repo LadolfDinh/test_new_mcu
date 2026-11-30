@@ -29,7 +29,7 @@ máy này – để biết 9.1–9.5 có khả thi, và người dùng biết c�
     - _Requirements: 9.1, 9.3_
   - [ ] 1.2 `bench.py sim --envs 1,4,8,10 --seconds 20`
     - Chạy `BalanceEnv` (mode "nn", hành động ngẫu nhiên nhỏ) với n tiến trình; in giây mô phỏng / giây thực và bước NN / giây.
-    - Ước lượng thời gian: thu dữ liệu BC (200 × 20 s), PPO `total_steps` của `ppo_default.json`; so 9.4 (≥ 10 sim-s/s với 10 env)
+    - Ước lượng thời gian: thu dữ liệu BC (200 × 20 s), PPO `total_steps` của `ppo_default.json`; so 9.4 (≥ 5 sim-s/s với 10 env – spike đo 5.5)
       và 9.5 (≤ 4 h).
     - Nếu không đạt → ghi cảnh báo + báo người dùng (tối ưu `_mpu_sample` ngoài phạm vi Hold, cần duyệt).
     - _Requirements: 9.4, 9.5_
@@ -59,7 +59,7 @@ máy này – để biết 9.1–9.5 có khả thi, và người dùng biết c�
 ## Verification & Evidence
 - [ ] Automated verification
   - Command(s): `cd sim_mujoco && python -m nn.bench mcu && python -m nn.bench sim --envs 1,10 --seconds 20`
-  - Expected proof: in `MLP est: a..b us @168MHz (budget 150)`, `flash ~5.5 KB`, `10 envs: X sim-s/s (target >= 10)`.
+  - Expected proof: in `MLP est: a..b us @168MHz (budget 150)`, `flash ~5.5 KB`, `10 envs: X sim-s/s (target >= 5)`.
 - [ ] Artifact / runtime verification
   - Inspect: Progress Log của task này
   - Expect: bảng số liệu thật.

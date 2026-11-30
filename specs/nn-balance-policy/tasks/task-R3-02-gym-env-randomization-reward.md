@@ -31,7 +31,7 @@ thưởng đúng Contract C6.
     - _Requirements: 3.2, 3.3_
   - [ ] 1.2 `sample_disturbances(rng, t_end_s, cfg) -> Disturbances`
     - Dataclass: `pushes: list[(t0, t1, fx)]`, `xref_steps: list[(t, dx)]`, `vcmd: list[(t0, t1, v)]` theo C5 (Poisson 0.2/s,
-      ±[0.5, 2] N, [0.05, 0.3] s; p 0.5 bước x_ref; p 0.3 v_cmd).
+      ±[0.3, 1.5] N, [0.05, 0.2] s; p 0.5 bước x_ref; p 0.3 v_cmd). <!-- Updated: Validation Session 2 (spike R4-00) -->
     - Giới hạn: tổng |x_ref| ≤ 1.5 m; v_cmd trong ±`NN_V_CMD_MAX_MPS` đọc từ firmware.
     - _Requirements: 3.4_
 

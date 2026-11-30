@@ -148,7 +148,7 @@ Float32, mỗi phần tử kẹp ±`NN_OBS_CLIP` (5.0) sau chuẩn hoá. Tính t
 
 ### C3 – Nhịp, thứ tự và móc mô phỏng
 - `s_nn_div` đếm 0..`NN_DIV`−1 mỗi ngắt khi armed; bước NN khi `s_nn_div == 0`; đặt 0 khi đổi armed/mode (ngắt armed
-  đầu tiên luôn là bước NN). `NN_DIV` = **5** trừ khi spike R4-00 ghi khác.
+  đầu tiên luôn là bước NN). `NN_DIV` = **5** (chốt bởi spike R4-00 ngày 30/11: BC@5 ms đứng 8/8, R² 0.991). <!-- Updated: Validation Session 2 (spike R4-00) -->
 - Thứ tự trong ngắt (TEST_NN): cảm biến (1, 1b) → v_cmd/x_ref → bảo vệ (2) → reset khi đổi trạng thái (3) → [bước NN:
   `NN_ComputeObs` → `NN_Forward` (đo `g_nn_us`) → `NN_Commit`] → PI lệch hướng → `Motor_Set`.
 - `#ifdef SIM_BUILD` và `g_nn_ext` = 1: ở bước NN, sau `NN_ComputeObs` đặt `g_nn_wait` = 1 và **thoát `Control_Step`
@@ -199,7 +199,8 @@ Danh định = `params.py` (bộ khớp 30/11). "×" = nhân với giá trị da
 | `WHEEL_TORQUE_SCALE_L`, `_R` | [0.9, 1.1] mỗi bánh | `ISR_DELAY_STEPS` | {1, 2} |
 | `theta0_deg` | [−3, 3] ° | | |
 
-Nhiễu loạn khi train (seed episode): đẩy thân xe theo Poisson 0.2 lần/s, lực ±[0.5, 2.0] N trong [0.05, 0.3] s; xác suất
+Nhiễu loạn khi train (seed episode): đẩy thân xe theo Poisson 0.2 lần/s, lực ±[0.3, 1.5] N trong [0.05, 0.2] s (xung
+≤ 0.3 N·s – spike: PID ngã khi ≥ 0.25 N·s, 0.6 N·s cũ vượt giới hạn vật lý; người dùng duyệt 30/11 <!-- Updated: Validation Session 2 (spike R4-00) -->); xác suất
 0.5 một bước `g_x_ref_m` += [−0.3, 0.3] m tại t ∈ [2, 8] s; xác suất 0.3 lịch `g_v_cmd_mps` = [−0.2, 0.2] m/s trong
 [2, 5] s rồi về 0. Episode train 15 s (3 000 bước NN ở 5 ms).
 
@@ -226,7 +227,7 @@ Danh định = `params.py`, hệ số bánh = 1, `ISR_DELAY_STEPS` = 1. NN chạ
 | Kịch bản | Thiết lập | Thời gian | Đo |
 |---|---|---|---|
 | S1 đứng yên | θ0 ∈ {−3, 0, 3}°, seed 0–7 (24 lần) | 30 s | ngã, std góc, gyro rms 1–10 Hz, \|duty\|, Δω rms |
-| S2 đẩy | +1.5 N 0.2 s tại 5 s, −1.5 N 0.2 s tại 15 s, seed 0–7 | 25 s | ngã, \|x\| tại 10 s và 20 s |
+| S2 đẩy | +1.5 N 0.1 s tại 5 s, −1.5 N 0.1 s tại 15 s (0.15 N·s mỗi lần, như `run_sim.py`; Validation 2), seed 0–7 | 25 s | ngã, \|x\| tại 10 s và 20 s |
 | S3 bước x | `g_x_ref_m` 0 → 0.3 m tại 3 s, seed 0–7 | 12 s | \|x − x_ref\| khi t ≥ 9 s |
 | S4 v_cmd | `g_v_cmd_mps` 0.15 m/s trong 3–7 s, seed 0–7 | 15 s | v̄ trong 4–7 s |
 | S5 ngẫu nhiên | bảng C5 + nhiễu loạn train, seed 1000–1049 | 20 s | tỉ lệ ngã |
@@ -434,9 +435,9 @@ Theo kiểu sẵn có của dự án: script `check_*.py` trả mã thoát (khô
 
 ## Performance & Scalability
 - MLP: ≈ 1 312 MAC + 64 `tanhf` ≲ 15 k chu kỳ ≈ 90 µs (ước lượng) → mục tiêu ≤ 150 µs; chạy mỗi `NN_DIV` ms.
-- Mô phỏng: ~1.6× thời gian thực/tiến trình → 10 tiến trình ≈ 16 s mô phỏng/s → PPO 5 triệu bước × 5 ms = 25 000 s mô phỏng
-  ≈ 26 phút + chi phí PPO; thu dữ liệu BC 200 × 20 s ≈ 4 phút.
-- Nếu < 10 s mô phỏng/s (9.4): báo người dùng; tối ưu `_mpu_sample` cần duyệt riêng (ngoài phạm vi Hold).
+- Mô phỏng: đo ở spike 5.5 s mô phỏng/s với 10 tiến trình (0.6/tiến trình, gồm khởi tạo mỗi episode; máy 12 luồng) →
+  PPO 25 000 s mô phỏng ≈ 76 phút + chi phí PPO; thu dữ liệu BC 200 × 20 s ≈ 12 phút. Người dùng chấp nhận (Validation 2).
+- Nếu < 5 s mô phỏng/s (9.4): báo người dùng; tối ưu `_mpu_sample` cần duyệt riêng (ngoài phạm vi Hold).
 
 ## Rollout trên xe thật (người dùng thực hiện) & Rollback
 1. **Pha 0 – hồi quy**: build Keil với header giữ chỗ; xe chạy `TEST_BALANCE` như trước (log 60 s, so `fit_real.py`

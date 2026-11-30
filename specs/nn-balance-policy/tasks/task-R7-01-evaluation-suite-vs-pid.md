@@ -32,7 +32,7 @@ báo cáo số + hình và quyết định đạt/trượt theo 7.3 – là đi�
       S4: v̄ trong 4–7 s.
     - _Requirements: 7.2_
   - [ ] 1.3 Tiêu chí 7.3 → danh sách `{id, pass, value, threshold}`
-    - S1: 0/24 ngã (NN). S2: không ngã và |x| < 0.10 m tại 10 s và 20 s (mọi seed). S3: max |x − x_ref| < 0.05 m sau 6 s
+    - S1: 0/24 ngã (NN). S2 (đẩy 1.5 N × 0.1 s – C7 sau Validation 2): không ngã và |x| < 0.10 m tại 10 s và 20 s (mọi seed). S3: max |x − x_ref| < 0.05 m sau 6 s
       (mọi seed). S4: |v̄ − 0.15| ≤ 0.03 m/s (trung bình seed). S5: tỉ lệ ngã NN ≤ 5 % và ≤ tỉ lệ ngã PID.
       Dao động: gyro rms 1–10 Hz S1 của NN ≤ của PID (trung bình seed).
     - _Requirements: 7.3_

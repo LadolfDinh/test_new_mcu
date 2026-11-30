@@ -169,7 +169,8 @@ khi nó đã tốt hơn hoặc bằng PID trong mô phỏng.
     người dùng đo trên xe).
 9.2 While `TEST_NN` chạy 60 s trên xe, the Firmware shall giữ `g_isr_us_max` ≤ 900 µs và `g_overrun_cnt` không tăng.
 9.3 The Firmware shall dùng thêm ≤ 8 KB flash cho trọng số và ≤ 512 B RAM cho trạng thái NN.
-9.4 The Sim Env shall đạt tổng ≥ 10 giây mô phỏng / giây thực với 10 tiến trình trên máy phát triển (12 lõi).
+9.4 The Sim Env shall đạt tổng ≥ 5 giây mô phỏng / giây thực với 10 tiến trình trên máy phát triển (12 luồng)
+    (hạ từ 10 sau spike R4-00 đo 5.5 – người dùng chấp nhận, Validation Session 2).
 9.5 The Training Pipeline shall chạy hết thu dữ liệu BC + BC + PPO 5 triệu bước trong ≤ 4 giờ trên máy phát triển.
 
 ### Requirement 10: Bảo mật & độ tin cậy của quy trình
@@ -187,6 +188,6 @@ không nạp nhầm mô hình sai hay làm hỏng chế độ PID.
 10.5 The Training Pipeline shall không ghi mật khẩu WiFi hay thông tin cá nhân vào manifest, log hay mô hình.
 
 ## Open Questions
-- `NN_DIV` (1 ms hay 5 ms) do spike `task-R4-00` quyết định; mặc định đề xuất 5 (200 Hz).
+- ~~`NN_DIV`~~ đã chốt 5 (200 Hz) bởi spike `task-R4-00` (30/11).
 - Ngưỡng 7.3 có thể phải nới sau khi thấy PID baseline trên S2–S4 (PID hiện dao động ~4 Hz, sai số x ~12 cm trên xe thật).
 - Hiệu năng 9.1/9.2 chỉ xác nhận được khi người dùng nạp bằng Keil.

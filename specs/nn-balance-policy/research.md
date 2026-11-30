@@ -90,7 +90,9 @@
 ### Decision: Chu kỳ mạng `NN_DIV`
 - **Context**: ISR 1 ms; RL học tốt hơn ở 50–200 Hz; BC khớp tốt nhất khi cùng nhịp giáo viên (1 kHz).
 - **Alternatives**: 1 ms (1 kHz); 2 ms; 5 ms (200 Hz).
-- **Selected Approach**: `#define NN_DIV` trong main.c, mặc định đề xuất **5**; spike `task-R4-00` so 1 và 5 rồi chốt.
+- **Selected Approach**: `#define NN_DIV 5U` trong main.c (200 Hz). Spike R4-00 (30/11): BC@1 ms R² 0.999 / đứng 8/8 /
+  gyro 1–10 Hz 51 °/s; BC@5 ms R² 0.991 / 8/8 / 47 °/s; PID 8/8 / 13 °/s → chọn 5 (đủ tốt, PPO rẻ hơn 5×).
+- **Status**: Accepted (spike)
 - **Rationale**: Dao động riêng của xe ~4 Hz, hằng số thời gian cơ động cơ 30–150 ms → 200 Hz dư 50× băng thông; tầm nhìn
   RL ngắn hơn 5×. PI lệch hướng vẫn chạy 1 kHz.
 - **Trade-offs**: a(t−1), a(t−2) phủ 10 ms thay vì 2 ms; giữ duty 5 ms (ZOH).

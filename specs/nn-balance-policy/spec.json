@@ -1,7 +1,7 @@
 {
   "feature_name": "nn-balance-policy",
   "created_at": "2026-11-30T17:23:32+07:00",
-  "updated_at": "2026-11-30T20:11:56+07:00",
+  "updated_at": "2026-11-30T20:24:57+07:00",
   "language": "vi",
   "status": "in_progress",
   "phase": "ready",
@@ -39,7 +39,10 @@
       "v_cmd_source": "bien Watch g_v_cmd_mps, mac dinh 0; khong doi giao thuc PC; dau vao x = x - x_ref voi x_ref tich phan v_cmd",
       "python_env": ".venv trong repo (them ziglang vi may khong co gcc)",
       "acceptance_thresholds": "giu nguyen requirements 7.3",
-      "steady_state_offset": "R7-01 phat hien -> dung va hoi nguoi dung, khong tu doi kien truc"
+      "steady_state_offset": "R7-01 phat hien -> dung va hoi nguoi dung, khong tu doi kien truc",
+      "nn_div": "5 (spike R4-00)",
+      "push_disturbance": "train +-[0.3,1.5] N x [0.05,0.2] s; S2 1.5 N x 0.1 s (Validation 2)",
+      "sim_throughput_target": ">= 5 sim-s/s (Validation 2)"
     },
     "in_scope": [
       "Che do firmware TEST_NN (4) trong main.c: vector quan sat 8 phan tu chuan hoa, suy luan MLP 8-32-32-1 tanh bang C, duty chung + PI lech huong, chu ky NN_DIV",
@@ -174,15 +177,15 @@
     "tasks/task-R4-00-spike-bc-feasibility.md": {
       "id": "R4-00",
       "title": "Spike – BC có cân bằng được không, chọn `NN_DIV` (1 ms hay 5 ms), đo tốc độ mô phỏng",
-      "status": "pending",
+      "status": "done",
       "dependencies": [
         "tasks/task-R0-01-python-deps-and-nn-scaffold.md"
       ],
       "blocker": null,
-      "started_at": null,
-      "completed_at": null,
-      "last_updated_at": "2026-11-30T17:51:34+07:00",
-      "owner": null,
+      "started_at": "2026-11-30T20:12:17+07:00",
+      "completed_at": "2026-11-30T20:24:57+07:00",
+      "last_updated_at": "2026-11-30T20:24:57+07:00",
+      "owner": "claude",
       "parallel": true
     },
     "tasks/task-R4-01-bc-teacher-data-and-training.md": {
@@ -316,9 +319,9 @@
   },
   "validation": {
     "status": "completed",
-    "session_count": 1,
-    "questions_asked": 8,
-    "last_validated_at": "2026-11-30T17:51:34+07:00",
+    "session_count": 2,
+    "questions_asked": 10,
+    "last_validated_at": "2026-11-30T20:24:57+07:00",
     "red_team": {
       "findings": 11,
       "accepted": 8,
