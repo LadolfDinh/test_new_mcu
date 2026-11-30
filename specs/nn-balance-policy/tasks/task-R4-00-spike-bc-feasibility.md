@@ -1,7 +1,7 @@
 # Task R4-00 (P): Spike – BC có cân bằng được không, chọn `NN_DIV` (1 ms hay 5 ms), đo tốc độ mô phỏng
 
 **Requirement:** R4 — Học bắt chước (BC) từ chuỗi PID
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** 4h (time-box cứng; quá 4 h → dừng, báo người dùng)
 **Dependencies:** tasks/task-R0-01-python-deps-and-nn-scaffold.md

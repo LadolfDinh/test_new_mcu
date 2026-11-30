@@ -1,7 +1,7 @@
 # Task R3-02: `BalanceEnv` (gymnasium) – ngẫu nhiên hoá, nhiễu loạn, thưởng, VecEnv
 
 **Requirement:** R3 — Môi trường mô phỏng để train
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** 5h
 **Dependencies:** tasks/task-R2-01-firmware-nn-safety-guards.md, tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md

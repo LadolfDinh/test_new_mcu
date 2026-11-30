@@ -1,7 +1,7 @@
 # Task R1-02: Firmware – chế độ `TEST_NN`: MLP C, header trọng số giữ chỗ, PI lệch hướng, móc `SIM_BUILD`
 
 **Requirement:** R1 — Chế độ điều khiển NN trong firmware
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** 4h
 **Dependencies:** tasks/task-R1-01-firmware-nn-obs-vcmd-teacher.md

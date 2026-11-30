@@ -1,7 +1,7 @@
 # Task R0-01: Thư viện Python + khung thư mục `sim_mujoco/nn/` + mốc hồi quy
 
 **Requirement:** R10 — Bảo mật & độ tin cậy của quy trình (nền tảng dùng chung cho R3–R9)
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** 2h
 **Dependencies:** none

@@ -1,7 +1,7 @@
 # Task R1-01: Firmware – vector quan sát, tích phân v_cmd, nhãn giáo viên ở `TEST_BALANCE`
 
 **Requirement:** R1 — Chế độ điều khiển NN trong firmware
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** 3h
 **Dependencies:** tasks/task-R4-00-spike-bc-feasibility.md, tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md

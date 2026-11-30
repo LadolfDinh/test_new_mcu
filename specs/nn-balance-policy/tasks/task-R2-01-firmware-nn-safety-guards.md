@@ -1,7 +1,7 @@
 # Task R2-01: Firmware – bảo vệ an toàn cho chế độ `TEST_NN`
 
 **Requirement:** R2 — An toàn của chế độ NN
-**Status:** pending
+**Status:** done
 **Priority:** P0
 **Estimated Effort:** 3h
 **Dependencies:** tasks/task-R1-02-firmware-test-nn-mlp-yaw.md

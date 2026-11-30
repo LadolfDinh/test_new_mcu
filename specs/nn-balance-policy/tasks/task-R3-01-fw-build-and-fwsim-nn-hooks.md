@@ -1,7 +1,7 @@
 # Task R3-01 (P): `fw_build.py` + `FwSim` – header trọng số, `SIM_BUILD`, tách ngắt cho hành động ngoài, bất đối xứng bánh
 
 **Requirement:** R3 — Môi trường mô phỏng để train
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Estimated Effort:** 4h
 **Dependencies:** tasks/task-R0-01-python-deps-and-nn-scaffold.md
