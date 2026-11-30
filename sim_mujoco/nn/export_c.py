@@ -180,9 +180,11 @@ def provenance(policy: str | Path, eval_report: str | None) -> dict[str, Any]:
     """Chuoi manifest teacher -> bc -> ppo -> eval cua mo hinh (10.2), lan nguoc tu thu muc chua .pt."""
     chain: dict[str, Any] = {}
     m = _manifest(Path(policy).resolve().parent)
-    if m and m.get('kind') == 'ppo':
-        chain['ppo'] = m
+    k = 0
+    while m and m.get('kind') == 'ppo' and k < 10:          # PPO khoi tao tu PPO truoc (tinh chinh nhieu tang)
+        chain['ppo' if k == 0 else f'ppo_init_{k}'] = m
         m = _manifest((common.REPO / m['bc']).parent) if m.get('bc') else None
+        k += 1
     if m and m.get('kind') == 'bc':
         chain['bc'] = m
         data = (m.get('result') or {}).get('data')

@@ -123,3 +123,8 @@ báo cáo số + hình và quyết định đạt/trượt theo 7.3 – là đi�
   (S3, S4, S5 trượt) → `export_c --promote --force` (`models/ppo_20261130_222921_0ccb4374.json` ghi `forced: true` + báo
   cáo trượt `evaluation_latest`). Hướng xử lý S3: **(c) train tiếp với hệ số thưởng x lớn hơn – làm SAU khi người dùng báo kết
   quả chạy thử trên xe**. Vẫn blocked tới lúc đó.
+- 2026-12-01, claude: log thử xe `robot_20261201_011345.csv` (257 s) **toàn bộ là mode 3 / PID** (status 0x39 suốt, không có
+  khung 0x49) → mạng chưa chạy trên xe (khởi động luôn vào mode 3; cần `g_test_mode` = 4 trong Watch). Số liệu log ~ PID 29/11
+  (std góc 1.27°, đỉnh phổ 2.96 Hz, |x − x_ref| RMS 10.9 cm). Theo yêu cầu người dùng chạy phương án (c): thưởng x 1 → 5
+  (`env_default.json`, C6), v giữ 0.5; PPO tinh chỉnh từ `ppo_20261130_222921_0ccb4374`, critic học lại 1 000 sim-s,
+  tổng 15 000 sim-s (`config/ppo_finetune.json`) → `runs/ppo_20261201_013515`.

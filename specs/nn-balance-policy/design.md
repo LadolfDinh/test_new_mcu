@@ -210,7 +210,7 @@ Nhiễu loạn khi train (seed episode): đẩy thân xe theo Poisson 0.2 lần/
 r = 1.0
     - 1.00 * (θ/10)^2
     - 0.05 * (ω/200)^2
-    - 1.00 * clip(x - x_ref, -1, 1)^2
+    - 5.00 * clip(x - x_ref, -1, 1)^2      (1.00 toi 30/11; 5.00 tu 01/12 - phuong an (c), nguoi dung duyet)
     - 0.50 * ((v - v_cmd_eff)/0.5)^2
     - 0.05 * u^2
     - 2.00 * (u - u_prev)^2
@@ -218,7 +218,7 @@ r = 1.0
 kết thúc (ngã / firmware tắt): r += R_FALL = -100, terminated = True
 hết 15 s: truncated = True
 ```
-Hệ số nằm trong `sim_mujoco/nn/config/ppo_default.json` và được chép vào manifest.
+Hệ số nằm trong `sim_mujoco/nn/config/env_default.json` và được chép vào manifest. <!-- Updated: 01/12 he so x 1 -> 5 (S3 bam x_ref ~1 cm/s); v giu 0.5 vi thanh phan v phat moi chuyen dong khi v_cmd = 0, can xe di toi x_ref -->
 
 ### C7 – Bộ kịch bản đánh giá
 Danh định = `params.py`, hệ số bánh = 1, `ISR_DELAY_STEPS` = 1. NN chạy `TEST_NN` với **MLP C** (`g_nn_ext` = 0, đúng
