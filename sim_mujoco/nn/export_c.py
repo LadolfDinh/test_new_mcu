@@ -161,6 +161,33 @@ def _passed_reports(model_id: str, export_dir: Path) -> tuple[dict[str, Any] | N
     return parity, ev
 
 
+def _manifest(run_dir: Path) -> dict[str, Any] | None:
+    p = run_dir / 'manifest.json'
+    return json.loads(p.read_text(encoding='utf-8')) if p.is_file() else None
+
+
+def provenance(policy: str | Path, eval_report: str | None) -> dict[str, Any]:
+    """Chuoi manifest teacher -> bc -> ppo -> eval cua mo hinh (10.2), lan nguoc tu thu muc chua .pt."""
+    chain: dict[str, Any] = {}
+    m = _manifest(Path(policy).resolve().parent)
+    if m and m.get('kind') == 'ppo':
+        chain['ppo'] = m
+        m = _manifest((common.REPO / m['bc']).parent) if m.get('bc') else None
+    if m and m.get('kind') == 'bc':
+        chain['bc'] = m
+        data = (m.get('result') or {}).get('data')
+        tm = _manifest((common.REPO / data).parent) if data else None
+        if tm is None and m.get('teacher_run'):
+            tm = _manifest(common.RUNS_DIR / m['teacher_run'])
+        if tm:
+            chain['teacher'] = tm
+    if eval_report:
+        em = _manifest((common.REPO / eval_report).parent)
+        if em:
+            chain['eval'] = em
+    return chain
+
+
 def promote(policy: str | Path, header: Path, model_id: str, force: bool) -> int:
     parity, ev = _passed_reports(model_id, header.parent)
     if parity is None or ev is None:
@@ -176,6 +203,7 @@ def promote(policy: str | Path, header: Path, model_id: str, force: bool) -> int
     meta_src = Path(policy).with_suffix('.json')
     meta = json.loads(meta_src.read_text(encoding='utf-8')) if meta_src.is_file() else {}
     meta.update({'model_id': model_id, 'source': common.rel(policy), 'parity': parity, 'evaluation': ev,
+                 'provenance': provenance(policy, ev.get('report') if ev else None),
                  'forced': bool(force and (parity is None or ev is None)),
                  'promoted_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds')})
     (common.MODELS_DIR / f'{model_id}.json').write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')

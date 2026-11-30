@@ -1,7 +1,7 @@
 # Task R10-01: Cổng kiểm tra tổng hợp `check_nn_all.py` + truy nguồn gốc mô hình
 
 **Requirement:** R10 — Bảo mật & độ tin cậy của quy trình
-**Status:** pending
+**Status:** blocked
 **Priority:** P1
 **Estimated Effort:** 2.5h
 **Dependencies:** tasks/task-R7-01-evaluation-suite-vs-pid.md, tasks/task-R8-01-telemetry-mode-bits.md, tasks/task-R9-01-performance-budget-and-bench.md
@@ -21,8 +21,8 @@ giới hạn an toàn không đổi, chế độ PID không đổi, NN đứng �
 
 ## Implementation Steps
 
-- [ ] 1. `sim_mujoco/nn/check_nn_all.py`
-  - [ ] 1.1 Các bước (mỗi bước in `OK`/`FAIL` + thời gian)
+- [x] 1. `sim_mujoco/nn/check_nn_all.py`
+  - [x] 1.1 Các bước (mỗi bước in `OK`/`FAIL` + thời gian)
     1. Giới hạn an toàn không đổi (`check_safety_defines() == []`).
     2. Hồi quy PID (`check_pid_regression`); trượt → in gợi ý: "neu nguoi dung CHU Y sua chuoi PID: hoi xac nhan roi chay
        `python -m nn.common --rebaseline --user-approved --reason ...`" (red team #5).
@@ -34,31 +34,31 @@ giới hạn an toàn không đổi, chế độ PID không đổi, NN đứng �
     8. Quét bí mật/thông tin cá nhân trong `models/*.json` và manifest.
     - Header giữ chỗ (VALID 0): bước 4–6 in `SKIP (placeholder)` và kết quả tổng vẫn có thể là OK (firmware an toàn để nạp, TEST_NN không arm).
     - _Requirements: 10.4, 10.5, 2.7, 1.8, 6.3, 7.3_
-  - [ ] 1.2 Kết thúc: in bảng tóm tắt + nhắc "Build Keil (F7) roi nap (F8); lam theo Rollout pha 1-3 trong design.md"; thoát 0/1.
+  - [x] 1.2 Kết thúc: in bảng tóm tắt + nhắc "Build Keil (F7) roi nap (F8); lam theo Rollout pha 1-3 trong design.md"; thoát 0/1.
     - _Requirements: 10.4_
 
-- [ ] 2. Hoàn thiện truy nguồn gốc
-  - [ ] 2.1 Kiểm mọi script train/thu dữ liệu/đánh giá gọi `common.write_manifest` (grep trong `check_nn_all.py --audit`);
+- [x] 2. Hoàn thiện truy nguồn gốc
+  - [x] 2.1 Kiểm mọi script train/thu dữ liệu/đánh giá gọi `common.write_manifest` (grep trong `check_nn_all.py --audit`);
     `export_c.py --promote` chép manifest gộp (teacher → bc → ppo → eval) vào `models/<id>.json`.
     - _Requirements: 10.2_
-  - [ ] 2.2 Kiểm nạp an toàn: grep toàn `sim_mujoco/nn/` – mọi `torch.load` có `weights_only=True`; `PPO.load` chỉ nhận
+  - [x] 2.2 Kiểm nạp an toàn: grep toàn `sim_mujoco/nn/` – mọi `torch.load` có `weights_only=True`; `PPO.load` chỉ nhận
     đường dẫn trong `sim_mujoco/nn/runs/` hoặc `models/` (assert trong `train_ppo.py --resume`).
     - _Requirements: 10.1_
 
-- [ ] 3. Test coverage cho R10-01
-  - [ ] 3.1 Ca âm `safety`: bản sao tạm `main.c` đổi `RPM_REF_MAX` (qua biến môi trường `MAIN_C` trỏ file tạm) → bước 1 FAIL, thoát 1.
+- [x] 3. Test coverage cho R10-01
+  - [x] 3.1 Ca âm `safety`: bản sao tạm `main.c` đổi `RPM_REF_MAX` (qua biến môi trường `MAIN_C` trỏ file tạm) → bước 1 FAIL, thoát 1.
     - _Requirements: 10.4, 2.7_
-  - [ ] 3.2 Ca âm `untraceable`: header VALID 1 với `NN_MODEL_ID` không có trong `models/` (dùng `inc_dir` tạm) → bước 4 FAIL.
+  - [x] 3.2 Ca âm `untraceable`: header VALID 1 với `NN_MODEL_ID` không có trong `models/` (dùng `inc_dir` tạm) → bước 4 FAIL.
     - _Requirements: 10.4_
-  - [ ] 3.3 Ca âm `secret`: manifest tạm chứa chuỗi `C:\Users\x` → bước 8 FAIL.
+  - [x] 3.3 Ca âm `secret`: manifest tạm chứa chuỗi `C:\Users\x` → bước 8 FAIL.
     - _Requirements: 10.5_
-  - [ ] 3.4 Ca dương: trạng thái repo hiện tại (giữ chỗ hoặc mô hình đã promote) → thoát 0.
+  - [x] 3.4 Ca dương: trạng thái repo hiện tại (giữ chỗ hoặc mô hình đã promote) → thoát 0.
     - _Requirements: 10.4_
-  - [ ] 3.5 Tái lập BC: `train_bc.py` 2 lần cùng seed → `state_dict` bằng nhau (gọi lại ca 4.1 của R4-01).
+  - [x] 3.5 Tái lập BC: `train_bc.py` 2 lần cùng seed → `state_dict` bằng nhau (gọi lại ca 4.1 của R4-01).
     - _Requirements: 10.3_
 
-- [ ] 4. Hoàn tất spec
-  - [ ] 4.1 Cập nhật `sim_mujoco/README.md` (mục mới "Mạng nơ-ron (sim_mujoco/nn)": lệnh chạy pipeline, nơi lưu, cổng kiểm tra)
+- [x] 4. Hoàn tất spec
+  - [x] 4.1 Cập nhật `sim_mujoco/README.md` (mục mới "Mạng nơ-ron (sim_mujoco/nn)": lệnh chạy pipeline, nơi lưu, cổng kiểm tra)
     và `CLAUDE.md` mục "Lệnh hay dùng" + "Vấn đề đang mở" (chế độ `TEST_NN`, chờ người dùng thử trên xe).
     - _Requirements: 10.4_
 
@@ -73,18 +73,18 @@ giới hạn an toàn không đổi, chế độ PID không đổi, NN đứng �
 | `CLAUDE.md` | Modify | Lệnh hay dùng + vấn đề đang mở |
 
 ## Completion Criteria
-- [ ] `check_nn_all.py` thoát 0 trên repo hiện tại; 3 ca âm thoát 1 đúng bước.
-- [ ] Mọi `torch.load` dùng `weights_only=True` (grep 0 vi phạm).
-- [ ] README + CLAUDE.md có lệnh chạy pipeline và cổng kiểm tra.
+- [x] `check_nn_all.py` thoát 0 trên repo hiện tại; 3 ca âm thoát 1 đúng bước.
+- [x] Mọi `torch.load` dùng `weights_only=True` (grep 0 vi phạm).
+- [x] README + CLAUDE.md có lệnh chạy pipeline và cổng kiểm tra.
 
 ## Verification & Evidence
-- [ ] Automated verification
+- [x] Automated verification
   - Command(s): `cd sim_mujoco && PYTHONIOENCODING=utf-8 python -m nn.check_nn_all`
   - Expected proof: 8 dòng `OK` (hoặc `SKIP (placeholder)` cho 4–6), dòng cuối `GATE PASS`, thoát 0.
-- [ ] Artifact / runtime verification
+- [x] Artifact / runtime verification
   - Inspect: `sim_mujoco/nn/models/<model_id>.json` (nếu đã promote)
   - Expect: có chuỗi manifest teacher → bc → ppo → eval, `report.pass` true, không có đường dẫn tuyệt đối.
-- [ ] Contract / negative-path verification
+- [x] Contract / negative-path verification
   - Check: ca 3.1, 3.2, 3.3.
   - Expect: mỗi ca `GATE FAIL` tại đúng bước, thoát 1.
 
@@ -98,3 +98,16 @@ giới hạn an toàn không đổi, chế độ PID không đổi, NN đứng �
 ## Progress Log
 
 <!-- One entry per work session: date, agent (claude/codex/gemini), what changed, how verified, what is left. -->
+
+- 2026-12-01, claude (viết trước khi R7-01 xong – R7 đang blocked): `nn/check_nn_all.py` – cổng 10 bước (an toàn, hồi quy PID,
+  firmware NN, header ↔ `models/`, khớp C–torch, đánh giá nhanh + `models/<id>.json` có `evaluation.pass`, telemetry + selftest
+  (python hệ thống khi `.venv` không có PyQt6), quét bí mật, bench chạy được, audit `torch.load`/manifest/`--resume`),
+  `--quick`, `--only`, `--inc-dir`, `--scan`, `--audit`, `--neg`; `export_c.py --promote` gộp chuỗi manifest
+  ppo → bc → teacher → eval vào `models/<id>.json` (kiểm trên run thật: đủ 4 mắt xích, không có đường dẫn tuyệt đối);
+  `train_ppo.py --resume` chỉ nhận file trong `nn/runs/`|`nn/models/` (commit cùng R5-01); `sim_mujoco/README.md` mục
+  "Mạng nơ-ron", `CLAUDE.md` (lệnh, bit status, vấn đề đang mở).
+- Kiểm: `check_nn_all` trên repo hiện tại (header giữ chỗ) → bước 1–3, 7–10 OK, 4–6 SKIP (placeholder), **GATE PASS**, thoát 0
+  (~80 s); `--neg` 3/3 (RPM_REF_MAX ×2 → FAIL bước 1; header VALID 1 với id không có trong models/ → FAIL bước 4; manifest
+  chứa `C:\Users\x` → FAIL bước 8); `--audit` 0 vi phạm; `check_bc reproducible` giống hệt từng phần tử.
+- Còn lại (**blocked** theo R7-01): bước 4–6 với mô hình đã promote chỉ kiểm được sau khi người dùng quyết hướng xử lý S3 và
+  đồng ý promote.

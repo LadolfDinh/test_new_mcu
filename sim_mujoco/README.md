@@ -101,6 +101,34 @@ còn +0.05 và −0.156 cách nhau đúng một chu vi bánh (0.207 m) → nghi 
   Khi đó I_trọng tâm = m·g·d·T²/(4π²) − m·d².
 - Quay tay từng bánh thật chậm xem có chỗ nặng lặp lại mỗi vòng không.
 
+## Mạng nơ-ron (`sim_mujoco/nn`, 30/11)
+MLP 8 → 32 → 32 → 1 thay chuỗi PID ở **chế độ 4 (`TEST_NN`)**: ra 1 duty chung cho 2 bánh, PI lệch hướng (Δω) nằm ngoài mạng.
+Spec đầy đủ: `specs/nn-balance-policy/`. Cài một lần ở gốc repo (không cài global):
+```
+python -m venv .venv && .venv\Scripts\pip install -r sim_mujoco/nn/requirements.txt
+```
+Mọi lệnh chạy trong `sim_mujoco/` bằng `..\.venv\Scripts\python` (dưới đây viết tắt `py`), đặt `PYTHONIOENCODING=utf-8`.
+
+| Bước | Lệnh | Kết quả |
+|---|---|---|
+| 1. Dữ liệu giáo viên (PID thật trong DLL, vật lý ngẫu nhiên + nhiễu loạn) | `py -m nn.collect_teacher --episodes 200 --jobs 10` | `nn/runs/teacher_<ts>/teacher.npz` |
+| 2. Học bắt chước | `py -m nn.train_bc --data nn/runs/teacher_<ts>/teacher.npz --epochs 25 --hist-noise 0.1` | `nn/runs/bc_<ts>/bc_policy.pt` |
+| 3. PPO tinh chỉnh | `py -m nn.train_ppo --bc nn/runs/bc_<ts>/bc_policy.pt` (tiếp tục: `--resume nn/runs/ppo_<ts>/ckpt/<..>.zip`) | `nn/runs/ppo_<ts>/best_policy.pt`, `eval_log.csv` |
+| 4. Xuất header C + kiểm khớp | `py -m nn.export_c --policy <pt>` rồi `py -m nn.check_c_parity --policy <pt>` | `<run>/export/nn_policy_weights.h`, `parity.json` |
+| 5. Đánh giá so với PID (S1–S5) | `py -m nn.evaluate --policy <pt> --jobs 10` (`--quick` khi thử) | `nn/runs/eval_<ts>/report.md` + PNG |
+| 6. Đưa vào firmware (chỉ khi 4–5 đạt và người dùng đồng ý) | `py -m nn.export_c --policy <pt> --promote` | `testNewBrain/Core/Inc/nn_policy_weights.h`, `nn/models/<model_id>.pt/.json` |
+| 7. **Cổng kiểm tra trước khi nạp** | `py -m nn.check_nn_all` | `GATE PASS` mới build Keil (F7) + nạp (F8) |
+
+- `--hist-noise 0.1`: cộng nhiễu vào a(t−1), a(t−2) khi train BC. Không có nó, BC tự dựng khâu tích phân từ lịch sử lệnh
+  (a1 + a2 ≈ 0.96) và PPO làm hỏng chỉ sau vài lần cập nhật (đo 30/11).
+- Kiểm tra nhanh từng phần: `check_env`, `check_bc`, `check_ppo`, `check_c_parity`, `check_firmware_nn`, `check_pid_regression`
+  (chuỗi PID phải giống từng bit bản `nn/baseline/main_baseline.c`), `check_telemetry`, `check_fwsim_hooks`; hiệu năng:
+  `py -m nn.bench mcu --cross`, `py -m nn.bench sim`.
+- `nn/runs/` (dữ liệu, checkpoint, báo cáo) bị `.gitignore`; chỉ `nn/models/` (mô hình đã promote) và `nn/baseline/` được commit.
+  Mô hình nạp bằng `torch.load(weights_only=True)`; `--resume` chỉ nhận file trong `nn/runs/` hoặc `nn/models/`.
+- Header trong `Core/Inc` mặc định là **bản giữ chỗ** (`NN_MODEL_VALID 0`): firmware nạp vẫn an toàn, chế độ 4 không tự chạy.
+- Độ rơ hộp số luôn bật trong mọi lần train/đánh giá (bảng ngẫu nhiên hoá: `BACKLASH_DEG` 0.8–1.5°).
+
 ## Kết quả cũ (25/11, thông số đoán trước khi khớp – chỉ để tham khảo)
 - **PID động cơ (chế độ 2, bánh nhấc):** lên 90 % sau 16–26 ms, vọt lố 24–35 %, ổn định ±5 % sau 0.18–0.26 s.
   Vọt lố vì feedforward 0.99 %/rpm giả định duty tỉ lệ thuận với tốc độ, trong khi mô hình có vùng chết (40 rpm chỉ cần 27 % duty).

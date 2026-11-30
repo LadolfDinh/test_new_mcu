@@ -40,7 +40,8 @@ Khung: `AA 55 | type | len | payload | CRC-8` (đa thức 0x07, init 0, tính t�
 - STM32 → PC: `0x01` trạng thái (`TelemFrame_t`), `0x02` tham số PID (`ParamsFrame_t`).
 - PC → STM32: `0x10` rpm, `0x11` PID góc + góc đặt, `0x12` hỏi tham số, `0x13` góc đặt, `0x14` vị trí đặt x (m), `0x15` đặt mốc x = 0 tại chỗ
   (xác nhận: trường `x_zero_cnt` của khung `0x02`).
-- Khung `0x01` 51 byte (`<IffffhhBB5f`): cuối khung có `x, v, x_ref, ang_ref, gyro` (vị trí/tốc độ xe từ encoder x4,
+- Khung `0x01` 51 byte (`<IffffhhBB5f`, payload 46): byte `status` = bit0 armed | bit1-2 lỗi (3 = NN) | bit3 auto_arm |
+  bit4-6 chế độ (4 = `TEST_NN`, mạng nơ-ron) | bit7 = 0. Cuối khung có `x, v, x_ref, ang_ref, gyro` (vị trí/tốc độ xe từ encoder x4,
   vị trí đặt, góc đặt thật = góc đặt gốc + đầu ra PID vị trí, tốc độ nghiêng dθ/dt °/s). Điều khiển: PID vị trí → PID góc → 2 PID động cơ.
 Thêm/đổi trường hay lệnh → làm theo skill `robot-protocol-change` (phải sửa đồng thời `main.c`, `protocol.py`,
 `sim_esp32.py`; ESP32 không cần nạp lại).
@@ -55,10 +56,18 @@ cd pc_monitor && python app.py [--esp-ip <IP>]          # app PC (run.bat tự c
 cd pc_monitor && python sim_esp32.py                    # giả lập ESP32+STM32 ở 127.0.0.1
 cd sim_mujoco && python run_sim.py | test_speed_pid.py | check_vs_c.py
 cd inverted_pendulum_model && PYTHONIOENCODING=utf-8 python pendulum_model.py
+cd sim_mujoco && PYTHONIOENCODING=utf-8 ../.venv/Scripts/python -m nn.check_nn_all   # cổng kiểm tra trước khi nạp firmware có NN
 ```
+Mạng nơ-ron (`sim_mujoco/nn/`, spec `specs/nn-balance-policy/`): thư viện ở `.venv` trong repo (không cài global); pipeline
+collect_teacher → train_bc → train_ppo → export_c → check_c_parity → evaluate → `export_c --promote` (chỉ khi người dùng đồng ý)
+→ check_nn_all; chi tiết trong `sim_mujoco/README.md`. Không sửa tay `Core/Inc/nn_policy_weights.h` (sinh bởi `export_c.py`).
 Console Windows của máy này không phải UTF-8: chạy script in tiếng Việt với `PYTHONIOENCODING=utf-8`.
 
 ## Vấn đề đang mở
+- (30/11) **Chế độ 4 `TEST_NN` (mạng nơ-ron)** đã có trong `main.c` + mô phỏng; header trọng số đang là bản giữ chỗ
+  (`NN_MODEL_VALID 0` → chế độ 4 không tự chạy). Chờ: người dùng build Keil (F7) kiểm biên dịch, rồi promote mô hình đạt R7
+  và thử trên xe theo Rollout pha 1–3 (`specs/nn-balance-policy/design.md`). Chuỗi PID (chế độ 3) phải giữ giống từng bit
+  (`check_pid_regression`).
 - (29/11) **Hộp số 2 bánh có độ rơ ~1°** (động cơ quay ~1° ở trục ra thì bánh mới nhận lực). Mô phỏng phải luôn bật
   `BACKLASH_DEG` trong `sim_mujoco/params.py` cho tới khi người dùng báo đã xử lý xong (hoặc không xử lý được).
   Thông số vật lý trong `params.py` được khớp với log thật bằng `sim_mujoco/fit_real.py`. Xe đã cân (30/11): 720 g, trọng tâm
