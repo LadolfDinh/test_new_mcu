@@ -29,7 +29,9 @@ def split_by_episode(episode: np.ndarray, seed: int, val_frac: float = 0.1) -> n
 
 
 def train(data: dict[str, np.ndarray], epochs: int, lr: float, batch: int, seed: int,
-          patience: int = 8, log: bool = True) -> tuple['object', dict]:
+          patience: int = 8, log: bool = True, hist_noise: float = 0.0) -> tuple['object', dict]:
+    """hist_noise > 0: cong nhieu Gaussian vao a(t-1), a(t-2) (cot 6, 7) cua mau TRAIN moi lan lay (kieu DART) -> mang
+    bot dua vao lich su lenh (u ~ 1.4 a1 - 0.46 a2 = khau tich phan gan nhu khong ro, rat nhay khi tinh chinh)."""
     import torch
     from nn.policy import PolicyMLP
     common.seed_everything(seed)
@@ -46,7 +48,11 @@ def train(data: dict[str, np.ndarray], epochs: int, lr: float, batch: int, seed:
         perm = torch.randperm(len(Xt), generator=g)
         for i in range(0, len(Xt), batch):
             b = perm[i:i + batch]
-            loss = torch.mean((net(Xt[b]) - Yt[b]) ** 2)
+            xb = Xt[b]
+            if hist_noise > 0:
+                xb = xb.clone()
+                xb[:, 6:8] += hist_noise * torch.randn(len(b), 2, generator=g)
+            loss = torch.mean((net(xb) - Yt[b]) ** 2)
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -102,6 +108,7 @@ def main() -> int:
     ap.add_argument('--lr', type=float, default=1e-3)
     ap.add_argument('--batch', type=int, default=1024)
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--hist-noise', type=float, default=0.0, help='nhieu Gaussian cong vao a1, a2 khi train (kieu DART)')
     ap.add_argument('--jobs', type=int, default=8)
     ap.add_argument('--no-closed-loop', action='store_true')
     a = ap.parse_args()
@@ -110,7 +117,8 @@ def main() -> int:
         data = {k: z[k] for k in z.files}
     run = common.new_run_dir('bc')
     w0 = time.time()
-    net, m = train(data, a.epochs, a.lr, a.batch, a.seed)
+    net, m = train(data, a.epochs, a.lr, a.batch, a.seed, hist_noise=a.hist_noise)
+    m['hist_noise'] = a.hist_noise
     m['train_s'] = time.time() - w0
     m['data'] = common.rel(a.data)
     m['data_sha256'] = common.sha256_file(a.data)

@@ -1,7 +1,7 @@
 {
   "feature_name": "nn-balance-policy",
   "created_at": "2026-11-30T17:23:32+07:00",
-  "updated_at": "2026-11-30T21:44:21+07:00",
+  "updated_at": "2026-11-30T23:35:24+07:00",
   "language": "vi",
   "status": "in_progress",
   "phase": "ready",
@@ -205,14 +205,14 @@
     "tasks/task-R5-01-ppo-finetune-from-bc.md": {
       "id": "R5-01",
       "title": "Tinh chỉnh PPO từ chính sách BC",
-      "status": "in_progress",
+      "status": "done",
       "dependencies": [
         "tasks/task-R4-01-bc-teacher-data-and-training.md"
       ],
       "blocker": null,
       "started_at": "2026-11-30T21:20:27+07:00",
-      "completed_at": null,
-      "last_updated_at": "2026-11-30T21:20:27+07:00",
+      "completed_at": "2026-11-30T23:35:24+07:00",
+      "last_updated_at": "2026-11-30T23:35:24+07:00",
       "owner": "claude",
       "parallel": false
     },
@@ -262,15 +262,15 @@
     "tasks/task-R9-01-performance-budget-and-bench.md": {
       "id": "R9-01",
       "title": "Ngân sách hiệu năng – ước lượng chu kỳ MLP trên Cortex-M4F, đo thông lượng mô phỏng",
-      "status": "pending",
+      "status": "done",
       "dependencies": [
         "tasks/task-R3-02-gym-env-randomization-reward.md"
       ],
       "blocker": null,
-      "started_at": null,
-      "completed_at": null,
-      "last_updated_at": "2026-11-30T17:51:34+07:00",
-      "owner": null,
+      "started_at": "2026-11-30T23:31:31+07:00",
+      "completed_at": "2026-11-30T23:33:29+07:00",
+      "last_updated_at": "2026-11-30T23:33:29+07:00",
+      "owner": "claude",
       "parallel": true
     },
     "tasks/task-R10-01-gate-script-and-manifests.md": {

@@ -58,7 +58,7 @@
   [Fan et al. – embodiment-aware pretraining](https://arxiv.org/abs/2510.12363v2).
 - **Findings**: BC cho actor là cách phổ biến; critic khởi tạo ngẫu nhiên làm những cập nhật PPO đầu phá chính sách BC.
   Huấn luyện trước critic (trên return của chính sách đã học) tăng hiệu quả mẫu đáng kể.
-- **Implications**: (1) nạp BC vào actor, (2) `log_std` nhỏ (−2.0 ≈ σ 0.135 ≈ 13 % duty), (3) đóng băng actor
+- **Implications**: (1) nạp BC vào actor, (2) `log_std` nhỏ (−3.0 ≈ σ 0.05 ≈ 5 % duty; −2.0 ≈ σ 0.135 làm BC ngã 5/5 sau ~2 s – đo lúc chạy thử R5-01 30/11), (3) đóng băng actor
   `critic_warmup_sim_s` đầu để critic học giá trị của chính sách BC.
 
 ### Sim-to-real cho xe hai bánh
@@ -113,6 +113,13 @@
   do PI lệch hướng lo. Nhiễu loạn vật lý (đẩy, nhiễu mômen, bước x_ref) đưa giáo viên tới trạng thái lệch → giảm lệch phân
   bố mà không cần DAgger (không có "PID chạy bóng" trong firmware).
 - **Follow-up**: Nếu spike cho thấy BC không tự đứng được, BC vẫn dùng làm khởi tạo; PPO sửa phần lệch.
+- **Cập nhật 30/11 (chạy thử R5-01, người dùng chọn)**: BC thuần học u ≈ 1.42·a(t−1) − 0.46·a(t−2) + phản hồi trạng thái
+  nhỏ (θ 0.04, gyro 0.07, v 0.10, x 0.012 trên đơn vị chuẩn hoá) – mạng tự dựng khâu tích phân của chuỗi PID từ lịch sử lệnh,
+  hệ số a1 + a2 = 0.96 → khuếch đại độ lệch ×26. PPO đổi trọng số ≤ 0.005 đã làm hệ số x đổi dấu → xe trôi rồi ngã (2 lần
+  thử sụp sau 100–150 k bước). Sửa: BC train với nhiễu Gaussian σ 0.1 cộng vào a(t−1), a(t−2) của mẫu train
+  (`train_bc.py --hist-noise 0.1`, kiểu DART) → a1 + a2 = 0.44 (×1.8), phản hồi trạng thái thật (θ 0.31, gyro 0.29, v 0.96,
+  x 0.074); R² val 0.945, đứng 8/8 nhưng std góc 3.9° (BC thuần 1.4°); PPO từ BC này không sụp (300 k bước: ngã 0.50 → 0.38–0.44,
+  thưởng 1335 → 1820–1910). Không đổi kiến trúc, đầu vào hay thưởng C6.
 
 ### Decision: Thư viện
 - **Selected Approach**: `torch` (CPU) ≥ 2.8, `gymnasium` ≥ 1.0 < 2.0, `stable-baselines3` 2.9.x, ghi trong

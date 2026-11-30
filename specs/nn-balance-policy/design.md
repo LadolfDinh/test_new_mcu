@@ -452,6 +452,9 @@ Theo kiểu sẵn có của dự án: script `check_*.py` trả mã thoát (khô
 ## Open Questions / Risks
 - `NN_DIV` cuối cùng (spike R4-00). Hệ số PI lệch hướng chỉnh trong R1-02 bằng mô phỏng.
 - Lệch tĩnh vị trí (red team #1): mạng 8 đầu vào không có tích phân sai số x; chỉ a(t−1), a(t−2) cho phép dạng "gia số".
+  (30/11) BC thuần dùng đúng dạng "gia số" đó (a1 + a2 = 0.96) và trở nên quá nhạy cho PPO → BC train với nhiễu σ 0.1 trên
+  a(t−1), a(t−2) (`--hist-noise 0.1`, người dùng duyệt); PPO: `log_std_init` −3, `reward_scale` 0.01 (chỉ phía bộ học),
+  lr 1e-4 → 1e-5, đánh giá 16 episode – xem research.md và task R5-01. <!-- Updated: chay thu R5-01 30/11 -->
   Với lệch lắp MPU ±1° có thể còn sai số x cố định. Quy trình đã chốt (Validation 1): R7-01 phát hiện → dừng, hỏi người dùng
   (thêm đầu vào ∫x – đổi phạm vi; bù góc đặt; hoặc tăng hệ số thưởng x).
 - Ngưỡng 7.3 S2–S4 có thể phải điều chỉnh sau khi đo PID baseline (ghi lại lý do trong task R7-01 nếu đổi, cần người dùng duyệt).
