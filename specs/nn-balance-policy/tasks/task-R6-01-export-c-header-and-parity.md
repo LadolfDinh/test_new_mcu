@@ -41,7 +41,7 @@ firmware (đường triển khai thật) cho cùng kết quả với torch, cả
     - _Requirements: 6.3_
   - [ ] 2.2 Khớp vòng kín (6.4)
     - `FwSim(mode=4, nn_ext=False, lib_tag=..., inc_dir=...)` danh định, seed 0, 10 s; ở mỗi bước NN ghi `g_nn_obs`, `g_nn_u`;
-      phát lại `obs` qua torch → max |clamp(y) − g_nn_u| ≤ 1e-5. Ghi `g_nn_us_max` (> 0, chỉ là thời gian PC – không phải STM32).
+      phát lại `obs` qua torch → max |clamp(y) − g_nn_u| ≤ 1e-5. (`g_nn_us` luôn 0 trong mô phỏng vì DWT chỉ chạy theo thời gian mô phỏng, không trôi trong 1 ngắt – thời gian thật đo trên xe, R9-01.)
     - _Requirements: 6.4_
   - [ ] 2.3 Header giữ chỗ (6.5)
     - Kiểm header trong `Core/Inc` tồn tại và firmware dựng được với nó (`NN_MODEL_VALID` 0 hoặc mô hình đã promote).

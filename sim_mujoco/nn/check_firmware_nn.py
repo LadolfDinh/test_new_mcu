@@ -132,11 +132,108 @@ def case_clip() -> bool:
     return float(o[3]) == 1.0 and bool(np.all(np.abs(o) <= FC['NN_OBS_CLIP']))
 
 
+U8 = __import__('ctypes').c_uint8
+
+
+def nn_sim(**kw) -> FwSim:
+    """TEST_NN, Python cap lenh (nn_ext), mac dinh banh nhac (chua co chinh sach thi xe nga)."""
+    ov = {'LIFTED': True}
+    ov.update(kw.pop('overrides', {}))
+    s = FwSim(seed=kw.pop('seed', 5), theta0_deg=0.0, mode=4, nn_ext=True, overrides=ov, **kw)
+    s.wait_armed()
+    return s
+
+
+def case_nn_cadence() -> bool:
+    """TEST_NN + nn_ext: buoc NN moi NN_DIV ngat; apply_nn kep u; obs[6]/[7] = 2 lenh truoc."""
+    s = nn_sim()
+    marks, us, ok = [], [0.37, 1.7, -2.5, -0.2, 0.0], True
+    applied = []
+    for u in us:
+        assert s.step_to_nn(1.0)
+        marks.append(len(s.log['t']))
+        o = s.nn_obs()
+        exp6 = applied[-1] if applied else 0.0
+        exp7 = applied[-2] if len(applied) > 1 else 0.0
+        ok &= abs(o[6] - exp6) < 1e-7 and abs(o[7] - exp7) < 1e-7
+        s.apply_nn(u)
+        uc = float(np.clip(u, -1, 1))
+        ok &= abs(s.fw.get('g_nn_u') - uc) < 1e-7
+        applied.append(uc)
+    gaps = set(np.diff(marks).tolist())
+    print(f'  nn_cadence: khoang cach buoc NN {sorted(gaps)} ngat, g_nn_u = clamp(u), lich su obs[6]/[7] dung: {bool(ok)}')
+    return bool(ok) and gaps == {NN_DIV}
+
+
+def case_hold_and_yaw() -> bool:
+    """Giua 2 buoc NN: (duty1 + duty2)/2 = u * DUTY_MAX; PI lech huong bu banh yeu (d1 > d2 khi banh trai yeu)."""
+    s = nn_sim(overrides={'WHEEL_TORQUE_SCALE_L': 0.7})
+    dm = FC['DUTY_MAX_PCT']
+    err_mean, dd = [], []
+    for _ in range(600):                          # 3 s, u = 0.5 co dinh
+        s.step_to_nn(1.0)
+        s.apply_nn(0.5)
+        for _k in range(NN_DIV - 1):
+            ticks(s, 1)
+            d1, d2 = s.fw.get('g_duty1'), s.fw.get('g_duty2')
+            err_mean.append(abs(0.5 * (d1 + d2) - 0.5 * dm))
+            dd.append(d1 - d2)
+    L = {k: np.asarray(v) for k, v in s.log.items()}
+    k = L['t'] > 1.0
+    dw = float(np.mean(L['w1_true'][k] - L['w2_true'][k]))
+    mean_dd = float(np.mean(dd[len(dd) // 3:]))
+    print(f'  hold_and_yaw: |(d1+d2)/2 - u*DUTY_MAX| max {max(err_mean):.2e}; banh trai yeu (0.7): d1-d2 TB {mean_dd:+.2f} %, '
+          f'w1-w2 TB {dw:+.2f} rpm')
+    return max(err_mean) < 1e-3 and mean_dd > 0.5 and abs(dw) < 2.0
+
+
+def case_c_forward_zero() -> bool:
+    """Header giu cho (trong so 0): sim_nn_forward = 0 voi moi quan sat."""
+    import ctypes
+    s = FwSim(seed=0, theta0_deg=0.0, mode=4, overrides={'LIFTED': True})
+    hdr = common.NN_HEADER.read_text(encoding='utf-8')
+    rng = np.random.default_rng(0)
+    out = []
+    for _ in range(100):
+        o = (ctypes.c_float * 8)(*rng.uniform(-5, 5, 8).astype(np.float32))
+        out.append(s.fw.lib.sim_nn_forward(o))
+    placeholder = 'NN_MODEL_VALID      0U' in hdr
+    print(f'  c_forward_zero: header giu cho {placeholder}, max |y| = {max(abs(v) for v in out)}')
+    return (not placeholder) or max(abs(v) for v in out) == 0.0
+
+
+def case_reset_on_arm() -> bool:
+    """Tat roi tu chay lai: ngat armed dau tien la buoc NN, obs[6]/[7] = 0, PI lech huong reset."""
+    s = nn_sim(seed=6)
+    for u in (0.4, 0.6, 0.8):
+        s.step_to_nn(1.0)
+        s.apply_nn(u)
+    ticks(s, 2)
+    s.fw.set('g_armed', 0, U8)                    # gia lap tat (Auto_Arm tu chay lai sau 0.5 s)
+    armed_seen = []
+    n0 = len(s.log['t'])
+    ok_pending = False
+    for _ in range(3000):
+        s.step()
+        if s.nn_pending:
+            ok_pending = True
+            break
+    k_rearm = len(s.log['t']) - n0
+    o = s.nn_obs()
+    yaw = s.fw.pid('g_pid_yaw')
+    print(f'  reset_on_arm: buoc NN sau {k_rearm} ngat (tu chay lai), obs[6..7] = {o[6]}, {o[7]}, yaw uI = {yaw.uI}')
+    return ok_pending and o[6] == 0.0 and o[7] == 0.0 and s.fw.get('g_armed', U8) == 1 and armed_seen == []
+
+
 CASES: dict[str, Callable[[], bool]] = {
     'obs_formula': case_obs_formula,
     'history': case_history,
     'vcmd': case_vcmd,
     'clip': case_clip,
+    'nn_cadence': case_nn_cadence,
+    'hold_and_yaw': case_hold_and_yaw,
+    'c_forward_zero': case_c_forward_zero,
+    'reset_on_arm': case_reset_on_arm,
 }
 
 

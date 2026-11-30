@@ -25,6 +25,7 @@
 /* USER CODE BEGIN Includes */
 #include <math.h>
 #include <string.h>
+#include "nn_policy_weights.h"   /* trong so mang no-ron (TU SINH boi sim_mujoco/nn/export_c.py) */
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -345,6 +346,22 @@ typedef struct __attribute__((packed))
 #define NN_X_CLAMP_M            1.0f     /* mang chi thay sai so vi tri trong +-1 m */
 #define NN_SC_DW_RPM            50.0f
 #define NN_V_CMD_MAX_MPS        0.20f    /* gioi han toc do muon chay g_v_cmd_mps (m/s) */
+
+/* PI lech huong (che do TEST_NN, moi 1 ms): mang chi ra 1 duty chung u; PI nay keo rpm1 - rpm2 ve 0 thay cho
+   2 PID dong co cu: duty1 = u + u_yaw, duty2 = u - u_yaw. Vao: rpm, ra: %duty.                         */
+#define NN_YAW_KP               1.0f     /* %duty / rpm */
+#define NN_YAW_KI               10.0f    /* %duty / (rpm.s) */
+#define NN_YAW_DUTY_MAX         15.0f    /* gioi han u_yaw (%) */
+
+/* Header trong so phai duoc train voi dung dinh nghia quan sat va nhip mang hien tai */
+#if (NN_TRAINED_OBS_VER != NN_OBS_VER) || (NN_TRAINED_DIV != NN_DIV)
+#error "nn_policy_weights.h khong khop NN_OBS_VER / NN_DIV: train lai hoac xuat lai trong so"
+#endif
+/* Moc mo phong (#ifdef SIM_BUILD) chi dung tren PC: bat trong Keil thi firmware se cho Python o moi buoc NN */
+#if defined(SIM_BUILD) && defined(__ARMCC_VERSION)
+#error "SIM_BUILD chi dung cho mo phong"
+#endif
+typedef char NN_dim_check[((NN_IN == 8) && (NN_H1 == 32) && (NN_H2 == 32)) ? 1 : -1];
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -404,6 +421,14 @@ volatile float g_v_cmd_mps       = 0.0f;  /* toc do muon chay (m/s), 0 = dung ye
 /* ---- mang no-ron (spec nn-balance-policy) ---- */
 volatile float g_nn_obs[8];               /* 8 dau vao mang da chuan hoa - nguon DUY NHAT cho firmware va mo phong */
 volatile float g_nn_teacher_u    = 0.0f;  /* che do PID: duty trung binh 2 dong co / DUTY_MAX (nhan hoc bat chuoc) */
+volatile float g_nn_u            = 0.0f;  /* che do NN: lenh chung da kep (-1..1), duty chung = g_nn_u * DUTY_MAX_PCT */
+volatile uint32_t g_nn_us        = 0U;    /* thoi gian chay 1 lan MLP (us) */
+volatile uint32_t g_nn_us_max    = 0U;    /* lon nhat (muc tieu <= 150 us) */
+PID_t g_pid_yaw;                          /* PI lech huong che do NN (sua g_pid_yaw.kp / .ki trong Watch) */
+#ifdef SIM_BUILD
+volatile uint8_t g_nn_ext        = 0U;    /* MO PHONG: 1 = Python cap lenh u (train), khong dung MLP C */
+volatile uint8_t g_nn_wait       = 0U;    /* MO PHONG: 1 = buoc NN dang cho Python goi NN_SimApply */
+#endif
 
 volatile uint8_t  g_mpu_whoami    = 0U;   /* MPU6050 that = 0x68 */
 volatile uint32_t g_mpu_err_total = 0U;   /* tong so lan doc I2C loi */
@@ -442,6 +467,7 @@ static uint8_t   s_x_zero_events  = 0U; /* so lan dat moc (gui ve PC trong khung
 static float     s_nn_a1          = 0.0f; /* lenh (-1..1) da ap o buoc NN truoc = a(t-1) */
 static float     s_nn_a2          = 0.0f; /* a(t-2) */
 static uint8_t   s_nn_div         = 0U;  /* dem ngat trong 1 buoc NN (0 = ngat nay la buoc NN) */
+static float     s_nn_duty        = 0.0f; /* duty chung (%) giu giua 2 buoc NN */
 /* ---- lenh tu PC (xem trong Watch) ---- */
 volatile uint32_t g_cmd_ok         = 0U;    /* so lenh hop le da nhan (gui ve PC o byte 'reserved' cua telemetry) */
 volatile uint32_t g_cmd_bad        = 0U;    /* khung sai CRC / sai do dai / type la */
@@ -1035,6 +1061,72 @@ static void NN_ComputeObs(float v_cmd_eff)
     g_nn_obs[7] = Clampf(s_nn_a2, -NN_OBS_CLIP, NN_OBS_CLIP);
 }
 
+/* MLP 8 -> 32 tanh -> 32 tanh -> 1 (tuyen tinh), trong so trong nn_policy_weights.h. Tra ve dau ra THO (chua kep).
+   ~1312 phep nhan-cong + 64 tanhf; do thoi gian g_nn_us (muc tieu <= 150 us o 168 MHz). */
+static float NN_Forward(const volatile float *obs)
+{
+    float    h1[NN_H1], h2[NN_H2], acc;
+    uint32_t i, j, t0 = DWT->CYCCNT;
+
+    for (j = 0U; j < (uint32_t)NN_H1; j++)
+    {
+        acc = NN_B1[j];
+        for (i = 0U; i < (uint32_t)NN_IN; i++) { acc += NN_W1[j][i] * obs[i]; }
+        h1[j] = tanhf(acc);
+    }
+    for (j = 0U; j < (uint32_t)NN_H2; j++)
+    {
+        acc = NN_B2[j];
+        for (i = 0U; i < (uint32_t)NN_H1; i++) { acc += NN_W2[j][i] * h1[i]; }
+        h2[j] = tanhf(acc);
+    }
+    acc = NN_B3[0];
+    for (j = 0U; j < (uint32_t)NN_H2; j++) { acc += NN_W3[j] * h2[j]; }
+
+    g_nn_us = (DWT->CYCCNT - t0) / (SystemCoreClock / 1000000U);
+    if (g_nn_us > g_nn_us_max) { g_nn_us_max = g_nn_us; }
+    return acc;
+}
+
+/* Nhan dau ra mang: kiem huu han (khong dung isfinite - MicroLIB co the thieu; Keil khong duoc bat -ffast-math),
+   kep -1..1, luu lich su a(t-1), a(t-2), dat duty chung. Tra ve 0 neu dau ra la NaN / Inf. */
+static uint8_t NN_Commit(float y)
+{
+    float u;
+
+    if (!((y == y) && (fabsf(y) < 1.0e30f))) { return 0U; }
+    u         = Clampf(y, -1.0f, 1.0f);
+    s_nn_a2   = s_nn_a1;
+    s_nn_a1   = u;
+    g_nn_u    = u;
+    s_nn_duty = u * DUTY_MAX_PCT;
+    return 1U;
+}
+
+/* PI lech huong (moi 1 ms): keo rpm1 - rpm2 ve 0 (thay 2 PID dong co cu), chia duty chung cho 2 banh */
+static void NN_YawSplit(float *d1, float *d2)
+{
+    float u_yaw = PID_Update(&g_pid_yaw, -(g_rpm1 - g_rpm2), 0.0f, CTRL_TS);
+
+    *d1 = s_nn_duty + u_yaw;
+    *d2 = s_nn_duty - u_yaw;
+}
+
+#ifdef SIM_BUILD
+/* MO PHONG (train): Python cap lenh u cho buoc NN dang cho (g_nn_wait = 1) - lam dung nhu duong MLP C trong
+   Control_Step (kep, lich su, PI lech huong, Motor_Set 1 lan). Ban Keil khong co ham nay. */
+void NN_SimApply(float u)
+{
+    float d1, d2;
+
+    if (NN_Commit(u) == 0U) { s_nn_duty = 0.0f; }
+    NN_YawSplit(&d1, &d2);
+    Motor_Set(1U, d1);
+    Motor_Set(2U, d2);
+    g_nn_wait = 0U;
+}
+#endif
+
 /* ============================ DIEU KHIEN (moi 1 ms) ============================ */
 static void Control_Step(uint8_t angle_ok)
 {
@@ -1087,9 +1179,11 @@ static void Control_Step(uint8_t angle_ok)
         PID_Reset(&g_pid_bal);
         PID_Reset(&g_pid1);
         PID_Reset(&g_pid2);
-        s_nn_a1  = 0.0f;                    /* mang no-ron: xoa lich su lenh, ngat armed dau tien la buoc NN */
-        s_nn_a2  = 0.0f;
-        s_nn_div = 0U;
+        PID_Reset(&g_pid_yaw);
+        s_nn_a1   = 0.0f;                   /* mang no-ron: xoa lich su lenh, ngat armed dau tien la buoc NN */
+        s_nn_a2   = 0.0f;
+        s_nn_div  = 0U;
+        s_nn_duty = 0.0f;
     }
     s_armed_prev = armed;
     s_mode_prev  = mode;
@@ -1146,6 +1240,23 @@ static void Control_Step(uint8_t angle_ok)
         g_speed_ref_radps = PID_UpdateRate(&g_pid_bal, e_rad, 0.0f, CTRL_TS,
                                            g_gyro_dps / RAD_TO_DEG);
         rpm_ref           = g_speed_ref_radps * RADPS_TO_RPM;
+        break;
+
+    case TEST_NN:
+        /* Mang no-ron: o buoc NN (moi NN_DIV ngat) tinh lenh chung u tu g_nn_obs (da tinh o 3b) va giu NN_DIV ms;
+           moi ngat PI lech huong chia 2 banh. Khong dung 4 PID (vi tri, goc, 2 dong co). */
+        if (nn_step != 0U)
+        {
+#ifdef SIM_BUILD
+            if (g_nn_ext != 0U)
+            {
+                g_nn_wait = 1U;       /* mo phong: Python cap u qua NN_SimApply (Motor_Set nam o do) */
+                return;
+            }
+#endif
+            if (NN_Commit(NN_Forward(g_nn_obs)) == 0U) { s_nn_duty = 0.0f; }
+        }
+        NN_YawSplit(&d1, &d2);
         break;
 
     default:                      /* TEST_STOP */
@@ -1604,6 +1715,7 @@ int main(void)
   PID_Init(&g_pid_bal, BAL_KP, BAL_KI, BAL_KD, 0.0f,    BAL_D_ALPHA, BAL_KAW, BAL_SPEED_LIMIT);
   PID_Init(&g_pid1,    MOT_KP, MOT_KI, MOT_KD, MOT_KFF, MOT_D_ALPHA, MOT_KAW, DUTY_MAX_PCT);
   PID_Init(&g_pid2,    MOT_KP, MOT_KI, MOT_KD, MOT_KFF, MOT_D_ALPHA, MOT_KAW, DUTY_MAX_PCT);
+  PID_Init(&g_pid_yaw, NN_YAW_KP, NN_YAW_KI, 0.0f, 0.0f, 1.0f, MOT_KAW, NN_YAW_DUTY_MAX);   /* PI lech huong (TEST_NN) */
   Encoder_Reset(&g_enc1);           /* count = 0 -> vi tri xe x = 0 tai cho khoi dong */
   Encoder_Reset(&g_enc2);
 
