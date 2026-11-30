@@ -132,3 +132,10 @@ báo cáo số + hình và quyết định đạt/trượt theo 7.3 – là đi�
   → dừng ở 1.68 M bước. Lỗi thiết kế thưởng: |x − x_ref| > 0.45 m làm thưởng mỗi bước âm → ngã sớm (−100 một lần) "lợi" hơn
   đứng lâu. Sửa: `r = max(r, r_min)`, `r_min` = 0 (C6) trước khi cộng phạt ngã; chạy lại tinh chỉnh (`ppo_finetune_x2.log`).
   Thêm `BOOT_TEST_NN` trong main.c (bật nguồn vào thẳng TEST_NN; `#error` khi header giữ chỗ) theo yêu cầu người dùng.
+- 2026-12-01, claude: tinh chỉnh (c) có `r_min` (`runs/ppo_20261201_020450`, 3 M bước, 79 phút): bộ đánh giá ngã 0.06 → 0.25,
+  best = mô hình ban đầu. Đánh giá đầy đủ `final_policy.pt` (`runs/eval_20261201_032440`): S1 0/24, gyro 4.5 °/s; S2 đạt 8.9 cm;
+  **S3 21.4 cm** (cũ 24.1, PID 5.1); **S4 v̄ 0.029 m/s** (cũ 0.032, PID 0.072 – lệnh 0.15: PID cũng trượt S4); S5 ngã 14 % (cũ 12 %,
+  PID 46 %). → (c) chỉ cải thiện S3 chút ít, không đổi mô hình trong firmware. Đính chính: báo cáo trước ghi S4 "sát ngưỡng"
+  là sai – giá trị 0.032 là v̄, không phải |v̄ − 0.15|. Nhận định: mạng không có khâu tích phân sai số x nên bám x_ref/v_cmd
+  cần sai số lớn (đúng rủi ro red team #1) → hướng còn lại: (a) đầu vào thứ 9 ∫(x − x_ref) (đổi phạm vi), hoặc chấp nhận NN cho
+  giữ thăng bằng và nới tiêu chí S3/S4 (cần người dùng duyệt). Vẫn blocked.
