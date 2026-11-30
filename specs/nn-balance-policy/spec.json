@@ -1,7 +1,7 @@
 {
   "feature_name": "nn-balance-policy",
   "created_at": "2026-11-30T17:23:32+07:00",
-  "updated_at": "2026-11-30T19:44:30+07:00",
+  "updated_at": "2026-11-30T20:11:56+07:00",
   "language": "vi",
   "status": "in_progress",
   "phase": "ready",
@@ -145,15 +145,15 @@
     "tasks/task-R3-01-fw-build-and-fwsim-nn-hooks.md": {
       "id": "R3-01",
       "title": "`fw_build.py` + `FwSim` – header trọng số, `SIM_BUILD`, tách ngắt cho hành động ngoài, bất đối xứng bánh",
-      "status": "pending",
+      "status": "done",
       "dependencies": [
         "tasks/task-R0-01-python-deps-and-nn-scaffold.md"
       ],
       "blocker": null,
-      "started_at": null,
-      "completed_at": null,
-      "last_updated_at": "2026-11-30T17:51:34+07:00",
-      "owner": null,
+      "started_at": "2026-11-30T20:06:00+07:00",
+      "completed_at": "2026-11-30T20:11:56+07:00",
+      "last_updated_at": "2026-11-30T20:11:56+07:00",
+      "owner": "claude",
       "parallel": true
     },
     "tasks/task-R3-02-gym-env-randomization-reward.md": {

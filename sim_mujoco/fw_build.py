@@ -81,9 +81,21 @@ def generate(main_c, main_h):
     gnames = sorted(set(re.findall(r'^\s*(?:volatile\s+)?\w+\s+(g_\w+)\s*(?:=|;|\[)', pv, re.M)))
     lookup = '\n'.join('    if (strcmp(n, "%s") == 0) return (void *)&%s;' % (g, g) for g in gnames)
     blk2 = block(src, '2')
+    try:                    # khoi Includes: header trong so mang no-ron (nn_policy_weights.h) - tu 30/11
+        incs = block(src, 'Includes')
+    except RuntimeError:
+        incs = ''
+    # wrapper cho che do TEST_NN chi sinh khi main.c da co ham tuong ung (main.c cu van dung duoc)
+    nn_api = ''
+    if re.search(r'\bNN_SimApply\s*\(', src):
+        nn_api += 'SIM_API void sim_nn_apply(float u) { NN_SimApply(u); }\n'
+    if re.search(r'\bNN_Forward\s*\(', src):
+        nn_api += 'SIM_API float sim_nn_forward(const float *obs) { return NN_Forward(obs); }\n'
     code = f"""/* TU SINH boi fw_build.py tu {os.path.basename(main_c)} - KHONG SUA TAY */
 #include "hal_stub.h"
 #include <math.h>
+/* ===== USER CODE Includes ===== */
+{incs}
 {pins}
 
 /* ===== USER CODE PTD ===== */
@@ -158,7 +170,8 @@ SIM_API float sim_pid_update(PID_t *p, float e, float ff, float ts) {{ return PI
 SIM_API float sim_pid_update_rate(PID_t *p, float e, float ff, float ts, float r) {{ return PID_UpdateRate(p, e, ff, ts, r); }}
 SIM_API float sim_kalman_update(Kalman_t *k, float g, float a, float dt) {{ return Kalman_Update(k, g, a, dt); }}
 SIM_API void sim_kalman_init(Kalman_t *k, float a0, float b0, float r) {{ Kalman_Init(k, a0, b0, r); }}
-"""
+/* che do mang no-ron (chi khi main.c co NN_SimApply / NN_Forward) */
+{nn_api}"""
     return code
 
 
@@ -174,38 +187,60 @@ def compiler():
         raise RuntimeError('khong co trinh bien dich C: chay "pip install ziglang" (hoac cai gcc)')
 
 
-def _key(main_c, main_h, target):
+def inc_dirs(main_h, inc_dir=None):
+    """Thu muc include cho code sinh ra: inc_dir (header test/danh gia, uu tien) roi Core/Inc (canh main.h)."""
+    dirs = [os.path.abspath(inc_dir)] if inc_dir else []
+    return dirs + [os.path.dirname(os.path.abspath(main_h))]
+
+
+def _key(main_c, main_h, target, inc_dir=None):
     h = hashlib.sha1()
-    for p in (main_c, main_h, os.path.join(HERE, 'firmware', 'hal_stub.h'), os.path.abspath(__file__)):
+    files = [main_c, main_h, os.path.join(HERE, 'firmware', 'hal_stub.h'), os.path.abspath(__file__)]
+    for d in inc_dirs(main_h, inc_dir):         # header trong so NN: doi trong so -> bien dich lai
+        if os.path.isdir(d):
+            files += sorted(os.path.join(d, f) for f in os.listdir(d) if f.startswith('nn_') and f.endswith('.h'))
+    for p in files:
+        h.update(os.path.basename(p).encode())
         with open(p, 'rb') as f:
             h.update(f.read().replace(b'\r\n', b'\n'))
     h.update(target.encode())
     return h.hexdigest()
 
 
-def build(main_c=None, main_h=None, quiet=False, target=None):
+def build(main_c=None, main_h=None, quiet=False, target=None, tag='', inc_dir=None):
     """Sinh + bien dich, tra ve duong dan thu vien.
-    Chi bien dich lai khi NOI DUNG main.c / main.h doi (so ma bam) -> neu chua sua main.c
-    thi dung luon thu vien dung san trong build/ (khong can trinh bien dich)."""
+    Chi bien dich lai khi NOI DUNG main.c / main.h / Core/Inc/nn_*.h doi (so ma bam) -> neu chua sua
+    thi dung luon thu vien dung san trong build/ (khong can trinh bien dich).
+    tag: thu vien rieng build/fw_sim_<tag> (vd ban main.c cu 'baseline') -> khong ghi de fw_sim.dll.
+    inc_dir: thu muc chua nn_policy_weights.h thay the (test/danh gia), bat buoc kem tag."""
     if main_c is None:
         main_c, main_h = find_main_c()
+    if main_h is None:
+        main_h = find_main_c()[1]
     if not os.path.isfile(main_c):
         raise FileNotFoundError(main_c)
+    if inc_dir and not tag:
+        raise ValueError('inc_dir can tag rieng (khong ghi de fw_sim.dll dung chung)')
     os.makedirs(BUILD, exist_ok=True)
     win = sys.platform.startswith('win') if target is None else target.startswith('win')
     tgt = 'win-x64' if win else 'linux-x64'
-    lib = os.path.join(BUILD, 'fw_sim' + ('.dll' if win else '.so'))
-    csrc = os.path.join(BUILD, 'fw_sim.c')
+    base = 'fw_sim' + ('_' + tag if tag else '')
+    lib = os.path.join(BUILD, base + ('.dll' if win else '.so'))
+    csrc = os.path.join(BUILD, base + '.c')
     stamp = lib + '.stamp'
-    key = _key(main_c, main_h, tgt)
+    key = _key(main_c, main_h, tgt, inc_dir)
     if os.path.isfile(lib) and os.path.isfile(stamp) and open(stamp).read().strip() == key:
         return lib
     cc = compiler() if target is None else [sys.executable, '-m', 'ziglang', 'cc', '-target', 'x86_64-windows-gnu']
     with open(csrc, 'w', encoding='utf-8', newline='\n') as f:
         f.write(generate(main_c, main_h))
     # -ffp-contract=off: khong gop nhan-cong (giong lam tron float tung phep)
-    cmd = cc + ['-O2', '-shared', '-w', '-ffp-contract=off', '-fno-fast-math',
-                '-I', os.path.join(HERE, 'firmware'), csrc, '-o', lib]
+    # -DSIM_BUILD: bat cac nhanh #ifdef SIM_BUILD trong main.c (moc mo phong, ban Keil khong co)
+    cmd = cc + ['-O2', '-shared', '-w', '-ffp-contract=off', '-fno-fast-math', '-DSIM_BUILD',
+                '-I', os.path.join(HERE, 'firmware')]
+    for d in inc_dirs(main_h, inc_dir):
+        cmd += ['-I', d]
+    cmd += [csrc, '-o', lib]
     if not win:
         cmd += ['-fPIC', '-lm']
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -236,8 +271,8 @@ class Firmware:
     """Mot ban 'STM32' chay code that. Moi Sim nen dung 1 ban rieng (nap thu vien rieng)."""
     _count = 0
 
-    def __init__(self, main_c=None, main_h=None):
-        lib_path = build(main_c, main_h, quiet=True)
+    def __init__(self, main_c=None, main_h=None, tag='', inc_dir=None):
+        lib_path = build(main_c, main_h, quiet=True, tag=tag, inc_dir=inc_dir)
         # nap ban sao rieng de bien toan cuc (static) khong dung chung giua cac Sim
         Firmware._count += 1
         tmp = os.path.join(BUILD, f'inst_{os.getpid()}_{Firmware._count}' + os.path.splitext(lib_path)[1])
@@ -256,6 +291,12 @@ class Firmware:
         L.sim_addr.restype = ctypes.c_void_p
         self.regs = (ctypes.c_uint8 * 128).in_dll(L, 'sim_mpu_regs')
         self._cb = None
+        if hasattr(L, 'sim_nn_apply'):             # che do TEST_NN (main.c co NN_SimApply)
+            L.sim_nn_apply.argtypes = [ctypes.c_float]
+            L.sim_nn_apply.restype = None
+        if hasattr(L, 'sim_nn_forward'):
+            L.sim_nn_forward.argtypes = [ctypes.POINTER(ctypes.c_float)]
+            L.sim_nn_forward.restype = ctypes.c_float
 
     def __del__(self):
         try:

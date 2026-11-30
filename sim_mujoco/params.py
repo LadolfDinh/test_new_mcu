@@ -40,6 +40,8 @@ GEAR_EFF      = 0.80     # hieu suat hop so
 GEAR_FRICTION = 0.040    # N.m (khop) ma sat Coulomb hop so quy ve truc banh
 ROTOR_INERTIA_OUT = 1.2e-3  # kg.m^2 (khop) quan tinh rotor quy ve truc banh (J_rotor * 45^2)
 PWM_FREQ      = 10000.0  # Hz  TIM1/TIM8: PSC 1, ARR 8399 -> 10 kHz
+WHEEL_TORQUE_SCALE_L = 1.0  # he so momen rieng banh trai (dong co 1) - mo phong 2 dong co/hop so khong giong nhau
+WHEEL_TORQUE_SCALE_R = 1.0  # banh phai (dong co 2); train mang no-ron lay ngau nhien 0.9..1.1
 
 # ======================= DO RO HOP SO + MAT SAN =======================
 # Do ro (29/11/2026, nguoi dung do tren xe that): dong co phai quay ~1 do (o truc ra) thi banh moi nhan luc.

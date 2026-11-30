@@ -15,6 +15,7 @@ Shared instructions for every coding agent in this repo: Claude Code (via `CLAUD
 - **Project rules that override the kit block below:**
   - Code comments in C/ino are **Vietnamese without diacritics** (match existing style), not English.
   - STM32: edit only inside `/* USER CODE BEGIN x */ … /* USER CODE END x */`; pin/peripheral changes go through `testNewBrain.ioc` (CubeMX).
+  - The simulator compiles the USER CODE blocks Includes, PTD, PD, PV, 0, 2, 3, 4 of `main.c` with `-DSIM_BUILD`; code under `#ifdef SIM_BUILD` is simulator-only (never in the Keil build).
   - Do not read/edit `testNewBrain/Drivers/`, `MDK-ARM/RTE/`, `_backup*`, `pc_monitor/logs/`, `sim_mujoco/results|build/`.
   - Safety limits (`BAL_*_MAX`, `RPM_REF_MAX`, `DUTY_MAX_PCT`, `POS_*_MAX`) protect hardware: never loosen without asking.
   - Protocol changes (frame `AA 55 | type | len | payload | CRC-8`) must update `main.c`, `protocol.py`, `sim_esp32.py` together (skill `robot-protocol-change`).

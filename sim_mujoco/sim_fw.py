@@ -46,9 +46,13 @@ class FwSim:
     backend = 'code C that (main.c)'
 
     def __init__(self, overrides=None, seed=0, theta0_deg=3.0, mode=3, test_rpm=40.0,
-                 main_c=None, main_h=None):
+                 main_c=None, main_h=None, nn_ext=False, lib_tag='', inc_dir=None):
+        """nn_ext: che do 4 (TEST_NN) nhan hanh dong tu Python - moi buoc NN dung lai (nn_pending) cho apply_nn(u).
+        lib_tag / inc_dir: DLL rieng (vd main.c cu, header trong so test) - xem fw_build.build."""
         if main_c is None:
             main_c, main_h = fw_build.find_main_c()
+        elif main_h is None:
+            main_h = fw_build.find_main_c()[1]
         P = params.as_dict()
         D = fw_build.read_defines(main_c)
         cm = fw_build.read_cubemx(main_c)
@@ -73,6 +77,8 @@ class FwSim:
         self.jpv = [m.joint('play_%s' % s).dofadr[0] for s in 'LR'] if has_play else []
         self.tq_noise = [0.0, 0.0]
         self.tq_a = math.exp(-2 * math.pi * P.get('TORQUE_NOISE_HZ', 20.0) * P['SIM_DT'])
+        # bat doi xung 2 banh (dong co / hop so khong giong nhau): he so momen rieng, 1.0 = nhu cu
+        self.tq_scale = [P.get('WHEEL_TORQUE_SCALE_L', 1.0), P.get('WHEEL_TORQUE_SCALE_R', 1.0)]
         # khe gach: luc dat vao than banh (tire_x neu co do ro, khong thi wheel_x)
         self.tire_ids = [m.body(('tire_%s' if has_play else 'wheel_%s') % s).id for s in 'LR']
         self.seam_n = mujoco.mj_getTotalmass(m) * 9.81 / 2.0       # luc phap tuyen moi banh (N)
@@ -112,8 +118,12 @@ class FwSim:
         self.mot_inv = [int(D.get('MOTOR1_INVERT', 0)), int(D.get('MOTOR2_INVERT', 0))]
 
         # ---- "bat nguon" STM32 ----
-        self.fw = Firmware(main_c, main_h)
+        self.fw = Firmware(main_c, main_h, tag=lib_tag, inc_dir=inc_dir)
         fw = self.fw
+        self.nn_ext = bool(nn_ext)
+        self.nn_pending = False
+        if self.nn_ext and not (hasattr(fw.lib, 'sim_nn_apply') and fw.lib.sim_addr(b'g_nn_ext')):
+            raise RuntimeError('main.c chua co che do TEST_NN (thieu NN_SimApply / g_nn_ext)')
         fw.set('g_test_mode', mode, C_U8)
         fw.set('g_test_rpm', test_rpm)
         self.t = 0.0
@@ -121,6 +131,8 @@ class FwSim:
         fw.set_delay_cb(self._on_delay)
         fw.lib.sim_init()                 # khoi USER CODE 2 cua main(): PID_Init, Mpu6050_Init, hieu chuan...
         fw.set_delay_cb(lambda ms: None)
+        if self.nn_ext:
+            fw.set('g_nn_ext', 1, C_U8)   # firmware dung o moi buoc NN, cho Python cap u (sim_nn_apply)
 
         # ghi de nhu sua trong cua so Watch
         if 'ANGLE_OFFSET_DEG' in P and P['ANGLE_OFFSET_DEG']:
@@ -266,6 +278,8 @@ class FwSim:
     # ------------------------------ 1 buoc 0.5 ms ------------------------------
     def step(self):
         P, d, m = self.P, self.data, self.model
+        if self.nn_pending:
+            raise RuntimeError('firmware dang cho hanh dong NN: goi apply_nn(u) truoc khi step() tiep')
         if self.pending is not None:
             self.pending[0] -= 1
             if self.pending[0] <= 0:
@@ -277,7 +291,7 @@ class FwSim:
                 if sn > 0:   # AR(1): rms dung bang sn, bang thong TORQUE_NOISE_HZ
                     a = self.tq_a
                     self.tq_noise[i] = a * self.tq_noise[i] + math.sqrt(1 - a * a) * sn * self.rng.normal()
-                d.ctrl[i] = motor_torque(self.duty_hw[i], d.qvel[self.jv[i]], P) + self.tq_noise[i]
+                d.ctrl[i] = self.tq_scale[i] * motor_torque(self.duty_hw[i], d.qvel[self.jv[i]], P) + self.tq_noise[i]
             d.xfrc_applied[self.body_id, :] = 0
             if not self.lifted:
                 for b in self.tire_ids:
@@ -300,8 +314,36 @@ class FwSim:
         if self.t >= self.next_tick - 1e-9:
             self.next_tick += P['CTRL_TS']
             self.fw.lib.sim_tim6_irq()           # HAL_TIM_PeriodElapsedCallback(&htim6)
-            self.pending = [P['ISR_DELAY_STEPS'], self._read_driver()]
-            self._log()
+            if self.nn_ext and self.fw.get('g_nn_wait', C_U8):
+                self.nn_pending = True           # buoc NN: firmware da tinh g_nn_obs, cho apply_nn(u)
+                return
+            self._after_tick()
+
+    def _after_tick(self):
+        """Phan con lai cua 1 ngat TIM6: doc chan PWM/IN (ap len dong co sau ISR_DELAY_STEPS) + ghi log."""
+        self.pending = [self.P['ISR_DELAY_STEPS'], self._read_driver()]
+        self._log()
+
+    # ------------------------------ che do TEST_NN (hanh dong tu Python) ------------------------------
+    def apply_nn(self, u):
+        """Cap lenh NN u (-1..1) cho buoc NN dang cho; firmware tu kep, chia 2 banh, xuat PWM."""
+        if not self.nn_pending:
+            raise RuntimeError('khong co buoc NN nao dang cho')
+        self.fw.lib.sim_nn_apply(float(u))
+        self.nn_pending = False
+        self._after_tick()
+
+    def step_to_nn(self, t_max_s):
+        """Chay toi buoc NN ke tiep (nn_pending) hoac nga / het t_max_s mo phong. Tra ve nn_pending."""
+        t_end = self.t + t_max_s
+        while not self.nn_pending and not self.fell and self.t < t_end - 1e-9:
+            self.step()
+        return self.nn_pending
+
+    def nn_obs(self):
+        """Ban sao g_nn_obs[8] (float32) - quan sat do firmware tinh (Contract C1)."""
+        arr = self.fw.var('g_nn_obs', C_F * 8)
+        return np.array(list(arr), dtype=np.float32)
 
     def _log(self):
         fw, L = self.fw, self.log
@@ -328,7 +370,7 @@ class FwSim:
         L['ang_ref'].append(fw.get('g_ang_ref_deg'))
         if armed:
             self.was_armed = True
-        if self.mode == 3 and self.was_armed and (not armed or abs(self.true_pitch_deg()) > 45):
+        if self.mode in (3, 4) and self.was_armed and (not armed or abs(self.true_pitch_deg()) > 45):
             self.fell = True
 
     def wait_armed(self, t_max=5.0):

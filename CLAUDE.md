@@ -25,8 +25,9 @@ tiếng Việt **không dấu** (giữ đúng kiểu hiện có).
 ## Quy tắc firmware STM32
 - Chỉ sửa code giữa `/* USER CODE BEGIN x */ … /* USER CODE END x */` trong file CubeMX sinh ra; phần ngoài
   bị xoá khi Generate. Đổi chân/ngoại vi → sửa `testNewBrain.ioc` bằng CubeMX, không sửa tay `MX_*_Init`.
-- Mô phỏng phụ thuộc đúng tên khối USER CODE (PTD, PD, PV, 0, 2, 3, 4) và các hàm `MX_TIMx_Init` – đổi tên/di chuyển
-  khối thì sửa `sim_mujoco/fw_build.py`.
+- Mô phỏng phụ thuộc đúng tên khối USER CODE (Includes, PTD, PD, PV, 0, 2, 3, 4) và các hàm `MX_TIMx_Init` – đổi tên/di
+  chuyển khối thì sửa `sim_mujoco/fw_build.py`. DLL mô phỏng biên dịch với `-DSIM_BUILD` và `-I Core/Inc`: nhánh
+  `#ifdef SIM_BUILD` trong `main.c` chỉ dành cho móc mô phỏng (bản Keil không có); đổi `Core/Inc/nn_*.h` → DLL tự dựng lại.
 - Vòng điều khiển chạy trong ngắt TIM6 **1 ms** (`CTRL_TS 0.001f`). Telemetry gửi mỗi `TELEM_DIV`=2 ngắt
   (500 khung/s) và `tick = s_tick_count / 2` (đơn vị 2 ms) – vì vậy `protocol.py` có `CTRL_TS = 0.002`, `TELEM_DIV = 1`.
   Đổi một bên thì phải đổi bên kia.
