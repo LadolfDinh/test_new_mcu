@@ -64,10 +64,10 @@ collect_teacher → train_bc → train_ppo → export_c → check_c_parity → e
 Console Windows của máy này không phải UTF-8: chạy script in tiếng Việt với `PYTHONIOENCODING=utf-8`.
 
 ## Vấn đề đang mở
-- (30/11) **Chế độ 4 `TEST_NN` (mạng nơ-ron)** đã có trong `main.c` + mô phỏng; header trọng số đang là bản giữ chỗ
-  (`NN_MODEL_VALID 0` → chế độ 4 không tự chạy). Chờ: người dùng build Keil (F7) kiểm biên dịch, rồi promote mô hình đạt R7
-  và thử trên xe theo Rollout pha 1–3 (`specs/nn-balance-policy/design.md`). Chuỗi PID (chế độ 3) phải giữ giống từng bit
-  (`check_pid_regression`).
+- (01/12) **Chế độ 4 `TEST_NN` (mạng nơ-ron)**: header `Core/Inc/nn_policy_weights.h` chứa mô hình PPO
+  `ppo_20261130_222921_0ccb4374`, promote bằng `--force` để thử xe thật dù **chưa đạt 7.3** (S3: bám x_ref chậm ~1 cm/s; S5 ngã
+  12 % so với PID 46 %). Chờ người dùng báo kết quả chạy thử (Rollout pha 1–3, `specs/nn-balance-policy/design.md`), sau đó
+  train tiếp theo phương án (c): tăng hệ số thưởng x. Muốn bỏ NN: `g_test_mode` = 3 (PID không đổi, `check_pid_regression`).
 - (29/11) **Hộp số 2 bánh có độ rơ ~1°** (động cơ quay ~1° ở trục ra thì bánh mới nhận lực). Mô phỏng phải luôn bật
   `BACKLASH_DEG` trong `sim_mujoco/params.py` cho tới khi người dùng báo đã xử lý xong (hoặc không xử lý được).
   Thông số vật lý trong `params.py` được khớp với log thật bằng `sim_mujoco/fit_real.py`. Xe đã cân (30/11): 720 g, trọng tâm
