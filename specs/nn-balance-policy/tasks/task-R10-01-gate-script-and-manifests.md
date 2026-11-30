@@ -81,7 +81,7 @@ giới hạn an toàn không đổi, chế độ PID không đổi, NN đứng �
 - [x] Automated verification
   - Command(s): `cd sim_mujoco && PYTHONIOENCODING=utf-8 python -m nn.check_nn_all`
   - Expected proof: 8 dòng `OK` (hoặc `SKIP (placeholder)` cho 4–6), dòng cuối `GATE PASS`, thoát 0.
-- [x] Artifact / runtime verification
+- [ ] Artifact / runtime verification <!-- chua promote: chuoi manifest da kiem bang provenance() tren run that -->
   - Inspect: `sim_mujoco/nn/models/<model_id>.json` (nếu đã promote)
   - Expect: có chuỗi manifest teacher → bc → ppo → eval, `report.pass` true, không có đường dẫn tuyệt đối.
 - [x] Contract / negative-path verification
