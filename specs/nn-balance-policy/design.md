@@ -215,6 +215,7 @@ r = 1.0
     - 0.05 * u^2
     - 2.00 * (u - u_prev)^2
     - 0.05 * (Δω/50)^2
+r = max(r, R_MIN)                      (R_MIN = 0 tu 01/12: khong de thuong moi buoc am -> nga som khong "loi" hon dung lau)
 kết thúc (ngã / firmware tắt): r += R_FALL = -100, terminated = True
 hết 15 s: truncated = True
 ```

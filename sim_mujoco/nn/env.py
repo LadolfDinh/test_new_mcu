@@ -105,7 +105,7 @@ class BalanceEnv(gym.Env):
         self.observation_space = spaces.Box(-clip, clip, (8,), np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
         rw = {'alive': 1.0, 'theta': 1.0, 'omega': 0.05, 'x': 1.0, 'v': 0.5, 'u': 0.05, 'du': 2.0, 'dw': 0.05,
-              'r_fall': -100.0}
+              'r_fall': -100.0, 'r_min': float('-inf')}
         rw.update(self.cfg.reward)
         self.rw = rw
         self.sim: FwSim | None = None
@@ -217,6 +217,8 @@ class BalanceEnv(gym.Env):
              - R['u'] * u ** 2 - R['du'] * (u - self.u_prev) ** 2 - R['dw'] * (dw / 50.0) ** 2)
         self.u_prev = u
         armed = fw.get('g_armed', U8) == 1
+        # chan duoi thuong moi buoc (r_min = 0): phat lon (vd x xa) ma lam thuong am thi nga som lai 'loi' hon dung lau
+        r = max(r, R['r_min'])
         terminated = (not alive) or (not armed) or s.fell or abs(th) > 45.0
         if terminated:
             r += R['r_fall']

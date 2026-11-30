@@ -12,7 +12,8 @@
     "u": 0.05,
     "du": 2.0,
     "dw": 0.05,
-    "r_fall": -100.0
+    "r_fall": -100.0,
+    "r_min": 0.0
   },
   "disturbance": {
     "push_rate_hz": 0.2,

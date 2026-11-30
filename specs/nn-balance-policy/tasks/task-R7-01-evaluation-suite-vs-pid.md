@@ -128,3 +128,7 @@ báo cáo số + hình và quyết định đạt/trượt theo 7.3 – là đi�
   (std góc 1.27°, đỉnh phổ 2.96 Hz, |x − x_ref| RMS 10.9 cm). Theo yêu cầu người dùng chạy phương án (c): thưởng x 1 → 5
   (`env_default.json`, C6), v giữ 0.5; PPO tinh chỉnh từ `ppo_20261130_222921_0ccb4374`, critic học lại 1 000 sim-s,
   tổng 15 000 sim-s (`config/ppo_finetune.json`) → `runs/ppo_20261201_013515`.
+- 2026-12-01, claude: lần tinh chỉnh x = 5 (`runs/ppo_20261201_013515`) **xấu dần** (ngã 0.06 → 0.44, thưởng TB −750 ở 1.5 M bước)
+  → dừng ở 1.68 M bước. Lỗi thiết kế thưởng: |x − x_ref| > 0.45 m làm thưởng mỗi bước âm → ngã sớm (−100 một lần) "lợi" hơn
+  đứng lâu. Sửa: `r = max(r, r_min)`, `r_min` = 0 (C6) trước khi cộng phạt ngã; chạy lại tinh chỉnh (`ppo_finetune_x2.log`).
+  Thêm `BOOT_TEST_NN` trong main.c (bật nguồn vào thẳng TEST_NN; `#error` khi header giữ chỗ) theo yêu cầu người dùng.
