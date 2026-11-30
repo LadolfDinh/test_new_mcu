@@ -244,6 +244,41 @@ def valid_sim(**kw) -> FwSim:
     return FwSim(lib_tag='safetytest', inc_dir=test_header_dir(True), **kw)
 
 
+def main_c_boot(v: int) -> tuple[str, str]:
+    """Ban sao main.c voi BOOT_TEST_NN = v (ca kiem khong phu thuoc gia tri trong repo)."""
+    import re
+    mc, mh = common.main_paths()
+    src, n = re.subn(r'#define BOOT_TEST_NN\s+\dU', '#define BOOT_TEST_NN            %dU' % v, mc.read_text(encoding='utf-8'),
+                     count=1)
+    assert n == 1, 'main.c thieu #define BOOT_TEST_NN'
+    d = common.RUNS_DIR / f'test_boot{v}'
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / 'main.c'
+    if not p.exists() or p.read_text(encoding='utf-8') != src:
+        p.write_text(src, encoding='utf-8', newline='\n')
+    return str(p), str(mh)
+
+
+class use_main:
+    """with use_main(c, h): FwSim / fw_build dung main.c khac (bien moi truong MAIN_C, MAIN_H nhu mo phong)."""
+
+    def __init__(self, c: str, h: str) -> None:
+        self.new = {'MAIN_C': c, 'MAIN_H': h}
+
+    def __enter__(self) -> None:
+        import os
+        self.old = {k: os.environ.get(k) for k in self.new}
+        os.environ.update(self.new)
+
+    def __exit__(self, *exc: object) -> None:
+        import os
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def armed(s: FwSim) -> int:
     return s.fw.get('g_armed', U8)
 
@@ -265,16 +300,18 @@ def case_no_arm_tilted() -> bool:
 
 def case_no_arm_placeholder() -> bool:
     """Header giu cho: TEST_NN khong arm; ep g_armed = 1 -> ngat sau tat, FAULT_NN. Train (nn_ext) van arm.
-    Dung header giu cho RIENG (NN_MODEL_VALID 0) - Core/Inc co the da chua mo hinh promote."""
+    Dung header giu cho RIENG (NN_MODEL_VALID 0) - Core/Inc co the da chua mo hinh promote - va main.c BOOT_TEST_NN 0
+    (BOOT_TEST_NN 1 + header giu cho = #error co chu y)."""
     ph = dict(lib_tag='placeholdertest', inc_dir=test_header_dir(False))
-    s = FwSim(seed=8, theta0_deg=0.0, mode=4, overrides={'LIFTED': True}, **ph)
-    s.wait_armed(t_max=s.t + 3.0)
-    a0 = armed(s)
-    s.fw.set('g_armed', 1, U8)
-    ticks(s, 2)
-    a1, f1 = armed(s), fault(s)
-    s3 = FwSim(seed=8, theta0_deg=0.0, mode=4, nn_ext=True, overrides={'LIFTED': True}, **ph)
-    s3.wait_armed()
+    with use_main(*main_c_boot(0)):
+        s = FwSim(seed=8, theta0_deg=0.0, mode=4, overrides={'LIFTED': True}, **ph)
+        s.wait_armed(t_max=s.t + 3.0)
+        a0 = armed(s)
+        s.fw.set('g_armed', 1, U8)
+        ticks(s, 2)
+        a1, f1 = armed(s), fault(s)
+        s3 = FwSim(seed=8, theta0_deg=0.0, mode=4, nn_ext=True, overrides={'LIFTED': True}, **ph)
+        s3.wait_armed()
     print(f'  no_arm_placeholder: armed {a0}; ep armed -> {a1}, fault {f1}; nn_ext (train) -> armed {armed(s3)}')
     return a0 == 0 and a1 == 0 and f1 == 3 and armed(s3) == 1
 
@@ -398,28 +435,27 @@ def case_version_guard() -> bool:
 
 
 def case_boot_mode() -> bool:
-    """BOOT_TEST_NN 0 (mac dinh) -> bat nguon o TEST_BALANCE; 1 -> TEST_NN; 1 + header giu cho -> loi bien dich."""
+    """BOOT_TEST_NN 0 -> bat nguon o TEST_BALANCE; 1 -> TEST_NN; 1 + header giu cho -> loi bien dich (ban sao main.c,
+    khong phu thuoc gia tri trong repo); in gia tri dang dung trong repo."""
     import re
     import fw_build
     fc = common.fw_constants().require(['TEST_NN', 'TEST_BALANCE'])
-    mc, mh = common.main_paths()
-    d = common.RUNS_DIR / 'test_bootnn'
-    d.mkdir(parents=True, exist_ok=True)
-    src = mc.read_text(encoding='utf-8')
-    src1, n = re.subn(r'#define BOOT_TEST_NN\s+0U', '#define BOOT_TEST_NN            1U', src, count=1)
-    (d / 'main.c').write_text(src1, encoding='utf-8', newline='\n')
-    fw0 = fw_build.Firmware(tag='safetytest', inc_dir=test_header_dir(True))
+    c0, mh = main_c_boot(0)
+    c1, _ = main_c_boot(1)
+    fw0 = fw_build.Firmware(c0, mh, tag='boot0', inc_dir=test_header_dir(True))
     m0 = fw0.get('g_test_mode', U8)
-    fw1 = fw_build.Firmware(str(d / 'main.c'), str(mh), tag='bootnn', inc_dir=test_header_dir(True))
+    fw1 = fw_build.Firmware(c1, mh, tag='bootnn', inc_dir=test_header_dir(True))
     m1 = fw1.get('g_test_mode', U8)
     del fw0, fw1
     try:
-        fw_build.build(str(d / 'main.c'), str(mh), quiet=True, tag='bootnn_ph', inc_dir=test_header_dir(False))
+        fw_build.build(c1, mh, quiet=True, tag='bootnn_ph', inc_dir=test_header_dir(False))
         err = False
     except RuntimeError as e:
         err = 'ban giu cho' in str(e)
-    print(f'  boot_mode: BOOT_TEST_NN 0 -> g_test_mode {m0}; 1 -> {m1}; 1 + header giu cho -> loi bien dich: {err}')
-    return n == 1 and m0 == int(fc['TEST_BALANCE']) and m1 == int(fc['TEST_NN']) and err
+    repo = re.search(r'#define BOOT_TEST_NN\s+(\d)U', common.main_paths()[0].read_text(encoding='utf-8')).group(1)
+    print(f'  boot_mode: BOOT_TEST_NN 0 -> g_test_mode {m0}; 1 -> {m1}; 1 + header giu cho -> loi bien dich: {err}; '
+          f'repo dang dat BOOT_TEST_NN {repo}')
+    return m0 == int(fc['TEST_BALANCE']) and m1 == int(fc['TEST_NN']) and err
 
 
 CASES: dict[str, Callable[[], bool]] = {

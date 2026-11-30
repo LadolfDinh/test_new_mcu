@@ -67,7 +67,9 @@ Console Windows của máy này không phải UTF-8: chạy script in tiếng Vi
 - (01/12) **Chế độ 4 `TEST_NN` (mạng nơ-ron)**: header `Core/Inc/nn_policy_weights.h` chứa mô hình PPO
   `ppo_20261130_222921_0ccb4374`, promote bằng `--force` để thử xe thật dù **chưa đạt 7.3** (S3: bám x_ref chậm ~1 cm/s; S5 ngã
   12 % so với PID 46 %). Chờ người dùng báo kết quả chạy thử (Rollout pha 1–3, `specs/nn-balance-policy/design.md`), sau đó
-  train tiếp theo phương án (c): tăng hệ số thưởng x. Muốn bỏ NN: `g_test_mode` = 3 (PID không đổi, `check_pid_regression`).
+  train tiếp theo phương án (c): tăng hệ số thưởng x (đã thử 01/12: S3 chỉ tốt hơn chút, chưa thay mô hình). **`BOOT_TEST_NN 1U`
+  (01/12, người dùng yêu cầu): bật nguồn là chạy NN**; về PID: `g_test_mode` = 3 trong Watch hoặc `BOOT_TEST_NN 0U` (bắt buộc
+  khi nạp lại header giữ chỗ – có `#error`). PID không đổi (`check_pid_regression`).
 - (29/11) **Hộp số 2 bánh có độ rơ ~1°** (động cơ quay ~1° ở trục ra thì bánh mới nhận lực). Mô phỏng phải luôn bật
   `BACKLASH_DEG` trong `sim_mujoco/params.py` cho tới khi người dùng báo đã xử lý xong (hoặc không xử lý được).
   Thông số vật lý trong `params.py` được khớp với log thật bằng `sim_mujoco/fit_real.py`. Xe đã cân (30/11): 720 g, trọng tâm

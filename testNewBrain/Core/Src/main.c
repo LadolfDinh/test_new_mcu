@@ -316,8 +316,9 @@ typedef struct __attribute__((packed))
    PC: pc_monitor/protocol.py build_set_rpm(). ESP32 chuyen nguyen goi AA 55 xuong nen khong can nap lai. */
 #define PC_RPM_TEST             0U       /* TAM THOI: 1 = che do 2 (2 PID dong co), toc do dat lay tu can gat tren PC
                                             0 = nhu cu (che do can bang; lenh van duoc dem nhung khong dung)        */
-#define BOOT_TEST_NN            0U       /* 1 = bat nguon vao thang che do NN (TEST_NN, mang no-ron) - khong can Watch;
-                                            0 = can bang PID nhu cu. Van doi duoc g_test_mode trong Watch.          */
+#define BOOT_TEST_NN            1U       /* 1 = bat nguon vao thang che do NN (TEST_NN, mang no-ron) - khong can Watch;
+                                            0 = can bang PID nhu cu. Van doi duoc g_test_mode trong Watch (3 = PID).
+                                            Nap header giu cho (bo NN) thi phai dat lai 0 (co #error nhac).        */
 #define CMD_TYPE_SET_RPM        0x10U    /* payload 4 byte: float32 rpm (little-endian) */
 #define CMD_TYPE_SET_BAL        0x11U    /* payload 16 byte: float32 kp, ki, kd, goc dat (do) -> PID goc */
 #define CMD_TYPE_GET_PARAMS     0x12U    /* payload 0: PC hoi -> STM32 gui khung tham so 0x02 */
