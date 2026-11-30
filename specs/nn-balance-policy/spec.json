@@ -1,7 +1,7 @@
 {
   "feature_name": "nn-balance-policy",
   "created_at": "2026-11-30T17:23:32+07:00",
-  "updated_at": "2026-11-30T23:35:24+07:00",
+  "updated_at": "2026-11-30T23:58:27+07:00",
   "language": "vi",
   "status": "in_progress",
   "phase": "ready",
@@ -233,16 +233,16 @@
     "tasks/task-R7-01-evaluation-suite-vs-pid.md": {
       "id": "R7-01",
       "title": "Bộ đánh giá S1–S5 – NN (MLP C) so với PID",
-      "status": "pending",
+      "status": "blocked",
       "dependencies": [
         "tasks/task-R6-01-export-c-header-and-parity.md",
         "tasks/task-R5-01-ppo-finetune-from-bc.md"
       ],
-      "blocker": null,
-      "started_at": null,
+      "blocker": "S3 truot kieu lech tinh x (PPO: TB -21.3 cm, std 0.84 cm) -> theo Validation 1 cho nguoi dung chon (a) dau vao tich phan x, (b) bu g_bal_setpoint_deg, (c) train tiep voi he so thuong x lon hon (de xuat). S4, S5 truot sat nguong.",
+      "started_at": "2026-11-30T23:35:33+07:00",
       "completed_at": null,
-      "last_updated_at": "2026-11-30T17:51:34+07:00",
-      "owner": null,
+      "last_updated_at": "2026-11-30T23:58:27+07:00",
+      "owner": "claude",
       "parallel": false
     },
     "tasks/task-R8-01-telemetry-mode-bits.md": {
