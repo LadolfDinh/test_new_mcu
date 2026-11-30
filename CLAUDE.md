@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # CLAUDE.md – Xe hai bánh tự cân bằng (STM32F407 + ESP32 + PC)
 
 Trả lời người dùng bằng **tiếng Việt**. Tài liệu trong repo viết tiếng Việt; comment trong code C/ino viết
@@ -35,7 +37,10 @@ tiếng Việt **không dấu** (giữ đúng kiểu hiện có).
 ## Giao thức (STM32 ↔ ESP32 ↔ PC)
 Khung: `AA 55 | type | len | payload | CRC-8` (đa thức 0x07, init 0, tính từ `type` đến hết payload), little-endian.
 - STM32 → PC: `0x01` trạng thái (`TelemFrame_t`), `0x02` tham số PID (`ParamsFrame_t`).
-- PC → STM32: `0x10` rpm, `0x11` PID góc + góc đặt, `0x12` hỏi tham số, `0x13` góc đặt.
+- PC → STM32: `0x10` rpm, `0x11` PID góc + góc đặt, `0x12` hỏi tham số, `0x13` góc đặt, `0x14` vị trí đặt x (m), `0x15` đặt mốc x = 0 tại chỗ
+  (xác nhận: trường `x_zero_cnt` của khung `0x02`).
+- Khung `0x01` 51 byte (`<IffffhhBB5f`): cuối khung có `x, v, x_ref, ang_ref, gyro` (vị trí/tốc độ xe từ encoder x4,
+  vị trí đặt, góc đặt thật = góc đặt gốc + đầu ra PID vị trí, tốc độ nghiêng dθ/dt °/s). Điều khiển: PID vị trí → PID góc → 2 PID động cơ.
 Thêm/đổi trường hay lệnh → làm theo skill `robot-protocol-change` (phải sửa đồng thời `main.c`, `protocol.py`,
 `sim_esp32.py`; ESP32 không cần nạp lại).
 
@@ -53,4 +58,13 @@ cd inverted_pendulum_model && PYTHONIOENCODING=utf-8 python pendulum_model.py
 Console Windows của máy này không phải UTF-8: chạy script in tiếng Việt với `PYTHONIOENCODING=utf-8`.
 
 ## Vấn đề đang mở
-- `sim_mujoco/fw_build.py::read_cubemx` vẫn đòi `htim8`, firmware đã chuyển sang TIM1 CH1/CH2 → build DLL lỗi.
+- (29/11) **Hộp số 2 bánh có độ rơ ~1°** (động cơ quay ~1° ở trục ra thì bánh mới nhận lực). Mô phỏng phải luôn bật
+  `BACKLASH_DEG` trong `sim_mujoco/params.py` cho tới khi người dùng báo đã xử lý xong (hoặc không xử lý được).
+  Thông số vật lý trong `params.py` được khớp với log thật bằng `sim_mujoco/fit_real.py`. Xe đã cân (30/11): 720 g, trọng tâm
+  cách trục 2.5 cm (±10 %) → khi khớp, khối lượng và trọng tâm chỉ được chạy ±10 % (`MEAS_*`).
+- (30/11) Đã sửa `Auto_Arm_Poll`: trước đây `t_ok = 0` nên lúc bật nguồn bỏ qua thời gian giữ 0.5 s, và động cơ chạy khi Kalman
+  vừa khởi tạo (K0 = 0.5) → mô phỏng hay ngã lúc khởi động. Chờ người dùng nạp lại bằng Keil và xác nhận trên xe thật.
+- (28/11) Đã sửa `fw_build.py`/`hal_stub.h` cho TIM1 CH2 + UART RX DMA; mô phỏng chạy lại được. Gửi lệnh PC vào
+  STM32 mô phỏng: `s.fw.uart_rx(protocol.build_set_x(0.3))` (phụ thuộc tên `s_cmd_rx`, `s_hdma_usart1_rx`, `CMD_RX_BUF`).
+- CubeMX 6.18 có thể sinh code không giao diện: `jre/bin/java.exe -jar STM32CubeMX.exe -q <script>` (script:
+  `config load <ioc>` / `project generate` / `exit`). Nó viết lại định dạng `.uvprojx` (chỉ bỏ các thẻ rỗng).

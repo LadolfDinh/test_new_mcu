@@ -24,9 +24,12 @@ Mô phỏng chạy lâu (vài chục giây – vài phút): đặt timeout Bash 
 cd sim_mujoco && PYTHONIOENCODING=utf-8 python check_vs_c.py
 ```
 - Cần `gcc` trong PATH hoặc `pip install ziglang`. Sai lệch C ↔ Python phải < 4e-4.
-- **Lỗi đã biết:** `TypeError ... r['htim8']` trong `fw_build.py::read_cubemx` – firmware đã bỏ TIM8 (2 động cơ
-  dùng TIM1 CH1/CH2). Đến khi `fw_build.py` được sửa, bước 2–4 sẽ dừng ở đây: báo người dùng, đừng tự che lỗi
-  bằng cách lùi `main.c`.
+- Lỗi `r['htim8']` cũ đã sửa (28/11). Firmware dùng HAL mới mà `firmware/hal_stub.h` chưa có → bổ sung stub tối
+  thiểu vào `hal_stub.h`, đừng tự che lỗi bằng cách lùi `main.c`.
+- Đọc/ghi biến firmware khi chạy: `s.run(t, schedule=[(t_s, 'g_x_ref_m', 0.3)])`, `s.fw.get('g_x_m')`,
+  `s.fw.pid('g_pid_pos').kp = ...` (mọi biến `g_*` trong khối PV đều truy cập được).
+- Gửi lệnh PC thật vào USART1 RX của firmware: `s.fw.uart_rx(protocol.build_zero_x())` (import `pc_monitor/protocol.py`),
+  rồi `s.step()` – lệnh được `Cmd_Poll` đọc ở ngắt TIM6 kế tiếp; kiểm `g_cmd_ok` / `g_cmd_bad`.
 
 ## 3. Cân bằng (chế độ 3)
 ```bash
@@ -45,9 +48,9 @@ Báo thời gian lên, vọt lố, thời gian ổn định (so với README c�
 ```bash
 cd pc_monitor && PYTHONIOENCODING=utf-8 python selftest.py           # 6 s, lưu logs/test_giaodien.png
 ```
-Đọc dòng `khung / mat / loi CRC`. Lỗi đã biết (27/11/2026): `khung: 0`, `esp_ip: None` (app không nhận beacon
-của giả lập, nghi tường lửa) – khi đó chỉ khẳng định được là app khởi động không lỗi; nhờ người dùng chạy tay
-`python sim_esp32.py` + `python app.py --esp-ip 127.0.0.1`. Xem ảnh `logs/test_giaodien.png` bằng Read.
+Đọc dòng `khung / mat / loi CRC` (28/11: ~3500 khung trong 6 s, mất 0, lỗi CRC 0). Nếu ra `khung: 0`,
+`esp_ip: None` (từng gặp 27/11, nghi tường lửa) thì chỉ khẳng định được là app khởi động không lỗi; nhờ người dùng
+chạy tay `python sim_esp32.py` + `python app.py --esp-ip 127.0.0.1`. Xem ảnh `logs/test_giaodien.png` bằng Read.
 
 ## 6. Mô hình toán
 ```bash

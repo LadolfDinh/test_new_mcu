@@ -2,8 +2,9 @@
 /**
   ******************************************************************************
   * @file           : main.c
-  * @brief          : Xe tu can bang: PID goc (MPU6050) -> toc do dat -> 2 PID toc do
-  *                    dong co GA25-370 (encoder EXTI x2), tat ca trong ngat TIM6 1 ms
+  * @brief          : Xe tu can bang: PID vi tri (encoder) -> goc dat -> PID goc (MPU6050)
+  *                    -> toc do dat -> 2 PID toc do dong co GA25-370 (encoder EXTI x4),
+  *                    tat ca trong ngat TIM6 1 ms
   ******************************************************************************
   * @attention
   *
@@ -65,7 +66,7 @@ typedef struct
 
 #define SPEED_WIN               10U      /* cua so truot do toc do: 10 x 1 ms = 10 ms (nhu ban 2 ms) */
 
-/* Encoder 2 kenh A/B, giai ma x2: ngat ngoai ca 2 suon cua kenh A, kenh B chi doc muc de biet chieu */
+/* Encoder 2 kenh A/B, giai ma x4: ngat ngoai ca 2 suon cua CA kenh A va kenh B */
 typedef struct
 {
     GPIO_TypeDef     *portA;
@@ -73,16 +74,16 @@ typedef struct
     GPIO_TypeDef     *portB;
     uint16_t          pinB;
     int8_t            dir;              /* +1 / -1 : chieu dem */
-    volatile uint8_t  a_prev;           /* muc kenh A lan truoc */
-    volatile int32_t  count;            /* tong so xung co dau */
-    volatile uint32_t err;              /* so lan ngat A ma muc A khong doi (xung nhieu) */
+    volatile uint8_t  ab_prev;          /* trang thai AB lan truoc: bit1 = A, bit0 = B */
+    volatile int32_t  count;            /* tong so xung co dau (0 luc khoi dong -> vi tri x = 0) */
+    volatile uint32_t err;              /* so lan ngat ma AB khong doi (nhieu) hoac doi ca 2 bit (mat suon) */
     int32_t           hist[SPEED_WIN];  /* count cua SPEED_WIN lan lay mau gan nhat */
     uint32_t          hist_t[SPEED_WIN];/* thoi diem lay mau tuong ung (chu ky CPU, DWT) */
     uint8_t           hist_idx;
 } Encoder_t;
 
-/* Khung telemetry STM32 -> ESP32 -> PC (nhi phan, little-endian, 31 byte).
-   Giong het pc_monitor/protocol.py. Muon them truong: them vao cuoi payload,
+/* Khung telemetry STM32 -> ESP32 -> PC (nhi phan, little-endian, 51 byte, payload 46 < 64 cua ESP32).
+   Giong het pc_monitor/protocol.py. Muon them truong: them vao cuoi payload (truoc crc),
    tang TELEM_TYPE neu doi y nghia, sua format ben protocol.py (ESP32 khong can sua). */
 typedef struct __attribute__((packed))
 {
@@ -99,15 +100,20 @@ typedef struct __attribute__((packed))
     int16_t  duty2_x100;
     uint8_t  status;        /* bit0 armed, bit1-2 fault, bit3 auto_arm, bit4-5 mode */
     uint8_t  reserved;      /* so lenh tu PC da nhan (dem vong 0..255) */
-    uint8_t  crc;           /* CRC-8 (poly 0x07) tu 'type' den 'reserved' */
+    float    x_m;           /* vi tri xe tu encoder (m), 0 = luc khoi dong, duong = tien */
+    float    v_mps;         /* toc do xe (m/s) = trung binh 2 banh */
+    float    x_ref_m;       /* vi tri dat (m) - tu PC, lenh 0x14 */
+    float    ang_ref_deg;   /* goc dat THAT dua vao PID goc = goc dat goc (0x13) + dau ra PID vi tri */
+    float    gyro_dps;      /* toc do nghieng dtheta/dt (do/s) = gyro da tru bias, cung dau voi angle_deg (khau D PID goc) */
+    uint8_t  crc;           /* CRC-8 (poly 0x07) tu 'type' den 'gyro_dps' */
 } TelemFrame_t;
 
-/* Kiem tra luc bien dich: khung phai dung 31 byte (khop pc_monitor/protocol.py "<IffffhhBB").
+/* Kiem tra luc bien dich: khung phai dung 51 byte (khop pc_monitor/protocol.py "<IffffhhBB5f").
    Neu them truong ma quen sua ben PC thi loi o day de nhac. */
-typedef char TelemFrame_size_check[(sizeof(TelemFrame_t) == 31U) ? 1 : -1];
+typedef char TelemFrame_size_check[(sizeof(TelemFrame_t) == 51U) ? 1 : -1];
 
 /* Khung tham so STM32 -> PC (type 0x02, 35 byte): PID dang dung. Gui NGAY SAU khung trang thai
-   (chung 1 lan DMA, 66 byte = 0.72 ms) khi khoi dong, khi PC hoi (0x12) va moi lan PC doi PID
+   (chung 1 lan DMA, 86 byte = 0.93 ms < 2 ms) khi khoi dong, khi PC hoi (0x12) va moi lan PC doi PID
    (0x11) -> PC dung lam xac nhan. Khop pc_monitor/protocol.py FRAME_TYPES[0x02] "<7fBB".        */
 typedef struct __attribute__((packed))
 {
@@ -123,8 +129,8 @@ typedef struct __attribute__((packed))
     float    mot_ki;
     float    mot_kff;
     uint8_t  cmd_cnt;       /* = g_cmd_ok (dem vong 0..255) */
-    uint8_t  reserved;
-    uint8_t  crc;           /* CRC-8 tu 'type' den 'reserved' */
+    uint8_t  x_zero_cnt;    /* so lan PC dat moc x = 0 (lenh 0x15, dem vong) -> PC dung lam xac nhan */
+    uint8_t  crc;           /* CRC-8 tu 'type' den 'x_zero_cnt' */
 } ParamsFrame_t;
 typedef char ParamsFrame_size_check[(sizeof(ParamsFrame_t) == 35U) ? 1 : -1];
 
@@ -139,9 +145,15 @@ typedef struct __attribute__((packed))
 /* USER CODE BEGIN PD */
 /* ================= DONG CO GA25-370 (12V, 1:45, 130 rpm) + ENCODER ================= */
 #define ENC_PPR                 11.0f    /* xung / vong truc dong co / 1 kenh */
-#define ENC_DECODE              2.0f     /* giai ma x2: ca 2 suon cua kenh A */
+#define ENC_DECODE              4.0f     /* giai ma x4: ca 2 suon cua kenh A va kenh B */
 #define GEAR_RATIO              45.0f    /* hop so 1:45 */
-#define COUNTS_PER_REV          (ENC_PPR * ENC_DECODE * GEAR_RATIO)   /* = 990 xung / vong banh */
+#define COUNTS_PER_REV          (ENC_PPR * ENC_DECODE * GEAR_RATIO)   /* = 1980 xung / vong banh */
+
+/* ================= VI TRI / TOC DO XE TU ENCODER ================= */
+#define WHEEL_RADIUS_M          0.033f   /* ban kinh banh 33 mm */
+#define PI_F                    3.14159265f
+#define M_PER_COUNT             (2.0f * PI_F * WHEEL_RADIUS_M / COUNTS_PER_REV)   /* ~0.105 mm / xung */
+#define RPM_TO_MPS              (2.0f * PI_F * WHEEL_RADIUS_M / 60.0f)           /* rpm banh -> m/s */
 
 /* Chieu quay (da kiem tra o ban test truoc):
    - banh quay NGUOC chieu tien         -> dao MOTORx_INVERT
@@ -159,8 +171,8 @@ typedef struct __attribute__((packed))
    Doi tan so: sua Prescaler cua TIM1 trong CubeMX (9 -> 2 kHz, 19 -> 1 kHz),
    code tu tinh duty theo ARR nen khong can sua gi them.                                  */
 #define DUTY_MAX_PCT            99.9f    /* gioi han duty (%) */
-#define MOTOR1_DEADZONE_PCT     55.0f     /* bu vung chet rieng tung dong co: duty nho nhat lam banh */
-#define MOTOR2_DEADZONE_PCT     55.0f     /* bat dau quay (do o TEST_OPEN_LOOP, tang dan g_test_duty) */
+#define MOTOR1_DEADZONE_PCT     60.0f     /* bu vung chet rieng tung dong co: duty nho nhat lam banh */
+#define MOTOR2_DEADZONE_PCT     60.0f     /* bat dau quay (do o TEST_OPEN_LOOP, tang dan g_test_duty) */
 
 /* ================= CHU KY: tat ca chay trong ngat TIM6 1 ms ================= */
 #define CTRL_TS                 0.001f   /* PHAI khop TIM6: 84MHz / 84 / 1000 = 1 ms */
@@ -237,7 +249,7 @@ typedef struct __attribute__((packed))
 #define AUTO_ARM_HOLD_MS        500U     /* xe phai gan thang dung lien tuc 0.5 s moi tu chay (ca sau khi nga) */
 
 /* ================= TELEMETRY -> ESP32 (USART1 PA9 TX, 921600 baud, DMA2 Stream7) ================= */
-#define TELEM_DIV               2U       /* gui moi 2 ngat TIM6 = 500 khung/s nhu cu (1 -> 1000 khung/s, 31 byte mat 0.34 ms van kip) */
+#define TELEM_DIV               2U       /* gui moi 2 ngat TIM6 = 500 khung/s nhu cu (1 -> 1000 khung/s, 51 byte mat 0.55 ms van kip) */
 #define TELEM_SOF1              0xAAU
 #define TELEM_SOF2              0x55U
 #define TELEM_TYPE_STATE        0x01U
@@ -250,8 +262,8 @@ typedef struct __attribute__((packed))
 /* ================= PID GOC (CAN BANG) - lay tu code xe cu ================= */
 /* Vao: sai so goc (rad). Ra: toc do banh dat (rad/s). Ts = 1 ms.
    Xe cu (dong co buoc): Kp 23, Ki 630, Kd 0.3, loc D 0.3, Kaw 5, gioi han 40 rad/s. */
-#define BAL_KP                  36.0f
-#define BAL_KI                  336.0f
+#define BAL_KP                  40.0f
+#define BAL_KI                  600.0f
 #define BAL_KD                  0.0f 
 /* Khau D cua PID goc lay truc tiep tu gyro (xem PID_UpdateRate) chu khong vi phan
    goc da loc nua -> tin hieu da sach, khong can loc them -> 1.0f = khong loc.
@@ -262,11 +274,32 @@ typedef struct __attribute__((packed))
 #define BAL_SPEED_LIMIT         (RPM_REF_MAX / RADPS_TO_RPM)   /* rad/s (= RPM_REF_MAX, ~10.5 rad/s): PID goc khong doi vuot gioi han dong co */
 #define BAL_SETPOINT_DEG        0.0f     /* goc dat mac dinh khi khoi dong: 0 = xe dung thang (PC doi bang thanh keo, lenh 0x13) */
 
+/* ================= PID VI TRI (VONG NGOAI) ================= */
+/* Vao: sai so vi tri x_dat - x (m). Ra: goc nghieng dat THEM (do), cong vao goc dat goc (0x13)
+   -> goc dat that g_ang_ref_deg cua PID goc. Muon xe chay toi thi phai nghieng toi: x_dat > x
+   -> goc dat > 0 -> PID goc dua banh lui mot chut cho xe nga toi roi tang toc toi.
+   Khau D lay tu toc do xe do duoc (de/dt = -v khi x_dat dung yen) -> khong vi phan sai so khi
+   PC keo thanh truot (khong giat). Khau I bu lech trong tam (xe tu troi khi goc dat goc lech).
+   Kep sai so POS_ERR_MAX_M: o xa diem dat thi xe ve voi toc do ~ KP*POS_ERR_MAX_M/KD (~0.12 m/s),
+   khong lao nhanh. Chinh he so trong Watch: g_pid_pos.kp / .ki / .kd, tat vong: g_pos_enable = 0.
+   He so chon bang mo phong MuJoCo (sim_mujoco, chay dung main.c nay, 28/11): buoc 0.3 m on dinh ~5 s,
+   vot lo ~1.5 cm; day 1.5 N lech ~9 cm roi ve; chiu duoc lech trong tam 1 do. KD nho (<= 12) hoac
+   KP lon (>= 12) thi mo phong do khi buoc 0.3 m / lech trong tam -> tang giam tu tu khi chinh xe that. */
+#define POS_LOOP_ENABLE         1U       /* 0 = chi PID goc nhu cu */
+#define POS_KP                  8.0f     /* do / m        */
+#define POS_KI                  0.5f     /* do / (m.s)    */
+#define POS_KD                  20.0f    /* do / (m/s)    */
+#define POS_D_ALPHA             0.02f    /* loc khau D (toc do xe con dao dong theo PID goc): tau ~50 ms o 1 ms */
+#define POS_KAW                 5.0f
+#define POS_ANGLE_MAX_DEG       5.0f     /* gioi han goc dat them tu vong vi tri */
+#define POS_ERR_MAX_M           0.30f    /* kep sai so vi tri (m) */
+#define POS_REF_MAX_M           2.0f     /* gioi han vi tri dat nhan tu PC (m) */
+
 /* ================= PID TOC DO DONG CO (vao rpm, ra %duty) - gia tri khoi dau ================= */
 /* Tinh tu mo hinh do thuc nghiem JGA25-370 1:45 (K ~ 1.1 rpm/%duty, tau co ~30..150 ms),
    da mo phong: len 90% trong 35..115 ms, vot lo <= 15 %.                                  */
-#define MOT_KP                  1.5f     /* %duty / rpm        */
-#define MOT_KI                  20.0f    /* %duty / (rpm.s)    */
+#define MOT_KP                  2.0f     /* %duty / rpm        */
+#define MOT_KI                  25.0f    /* %duty / (rpm.s)    */
 #define MOT_KD                  0.0f
 #define MOT_KFF                 0.99f     /* %duty / rpm: ~ 100% / toc do toi da do duoc */
 #define MOT_D_ALPHA             0.3f
@@ -284,6 +317,8 @@ typedef struct __attribute__((packed))
 #define CMD_TYPE_SET_BAL        0x11U    /* payload 16 byte: float32 kp, ki, kd, goc dat (do) -> PID goc */
 #define CMD_TYPE_GET_PARAMS     0x12U    /* payload 0: PC hoi -> STM32 gui khung tham so 0x02 */
 #define CMD_TYPE_SET_SP         0x13U    /* payload 4 byte: float32 goc nghieng dat (do), 0 = dung thang; kep +-BAL_SP_MAX_DEG */
+#define CMD_TYPE_SET_X          0x14U    /* payload 4 byte: float32 vi tri dat (m), 0 = cho khoi dong; kep +-POS_REF_MAX_M */
+#define CMD_TYPE_ZERO_X         0x15U    /* payload 0: lay vi tri hien tai lam moc moi x = 0, x dat = 0 (xe giu tai cho) */
 #define TELEM_TYPE_PARAMS       0x02U    /* STM32 -> PC: PID dang dung (ParamsFrame_t) */
 #define BAL_KP_MAX              500.0f   /* gioi han an toan khi nhan PID goc tu PC */
 #define BAL_KI_MAX              10000.0f
@@ -341,6 +376,12 @@ volatile float g_rpm2            = 0.0f;  /* toc do banh 2 do duoc (rpm) */
 volatile float g_duty1           = 0.0f;  /* duty xuat ra L298N (%) */
 volatile float g_duty2           = 0.0f;
 
+volatile uint8_t g_pos_enable    = POS_LOOP_ENABLE;   /* 1 = bat vong vi tri (che do can bang) */
+volatile float g_x_m             = 0.0f;  /* vi tri xe (m) = trung binh 2 banh, 0 = luc khoi dong, duong = tien */
+volatile float g_v_mps           = 0.0f;  /* toc do xe (m/s) */
+volatile float g_x_ref_m         = 0.0f;  /* vi tri dat (m), PC doi bang thanh keo (lenh 0x14) */
+volatile float g_ang_ref_deg     = BAL_SETPOINT_DEG;  /* goc dat that cua PID goc = g_bal_setpoint_deg + PID vi tri */
+
 volatile uint8_t  g_mpu_whoami    = 0U;   /* MPU6050 that = 0x68 */
 volatile uint32_t g_mpu_err_total = 0U;   /* tong so lan doc I2C loi */
 volatile uint32_t g_isr_us        = 0U;   /* thoi gian chay ngat TIM6 (us) */
@@ -351,6 +392,7 @@ volatile uint32_t g_i2c_recover_cnt = 0U; /* so lan phai giai phong bus I2C bi t
 volatile uint32_t g_telem_sent      = 0U; /* so khung da gui cho ESP32 */
 volatile uint32_t g_telem_drop      = 0U; /* so khung bo qua vi UART con ban (binh thuong = 0) */
 
+PID_t g_pid_pos;   /* PID vi tri -> goc dat them (sua g_pid_pos.kp / .ki / .kd trong Watch) */
 PID_t g_pid_bal;   /* PID goc -> toc do (sua g_pid_bal.kp / .ki / .kd trong Watch) */
 PID_t g_pid1;      /* PID toc do dong co 1 */
 PID_t g_pid2;      /* PID toc do dong co 2 */
@@ -372,6 +414,8 @@ static uint32_t s_tick_count  = 0U;     /* so lan ngat TIM6 (chu ky 1 ms) */
 static uint8_t  s_telem_div   = 0U;
 static TxBuf_t   s_tx;                  /* bo dem DMA: phai ton tai suot luc dang gui */
 static uint8_t   s_params_pending = 1U; /* 1 = gui kem khung tham so o lan gui toi (khoi dong: 1) */
+static int32_t   s_x_zero_counts  = 0;  /* tong count 2 banh tai moc x = 0 (0 = cho khoi dong; doi bang lenh 0x15) */
+static uint8_t   s_x_zero_events  = 0U; /* so lan dat moc (gui ve PC trong khung tham so) */
 /* ---- lenh tu PC (xem trong Watch) ---- */
 volatile uint32_t g_cmd_ok         = 0U;    /* so lenh hop le da nhan (gui ve PC o byte 'reserved' cua telemetry) */
 volatile uint32_t g_cmd_bad        = 0U;    /* khung sai CRC / sai do dai / type la */
@@ -411,21 +455,22 @@ static void MX_USART1_UART_Init(void);
            IN3 <- PE10
            IN4 <- PE12
            GND <-> GND STM32 (bat buoc chung mass)
-   Encoder dong co 1: A -> PE2 (EXTI2, ca 2 suon), B -> PE3 (input, chi doc chieu)
-   Encoder dong co 2: A -> PE4 (EXTI4, ca 2 suon), B -> PE5 (input, chi doc chieu)
+   Encoder dong co 1: A -> PE2 (EXTI2, ca 2 suon), B -> PE3 (EXTI3, ca 2 suon)   -> giai ma x4
+   Encoder dong co 2: A -> PE4 (EXTI4, ca 2 suon), B -> PE5 (EXTI9_5, ca 2 suon) -> giai ma x4
            VCC encoder = 3.3V (chan dang bat pull-up noi)
    MPU6050 SCL -> PB6, SDA -> PB7 (I2C1 400 kHz), VCC 3.3V, AD0 = GND
    Bat nguon -> hieu chuan MPU (~1.3 s, de xe dung yen) -> tu chay khi xe gan thang dung.
    Nut K1 (PA0): dang chay -> dung han; dang dung -> cho phep chay lai.
    LED D2 (PA1): nhay cham = cho, sang = dang chay, nhay nhanh = loi
    ESP32  : PA9 (USART1_TX) -> GPIO16 (RX2), PA10 (USART1_RX) <- GPIO17 (TX2), GND chung
-            921600 baud, 1 khung 31 byte moi 2 ms qua DMA (khong chan vong dieu khien)
+            921600 baud, 1 khung 51 byte moi 2 ms qua DMA (khong chan vong dieu khien)
    --------------------------------------------------------------------
-   SO DO DIEU KHIEN (moi 1 ms trong ngat TIM6):
-     goc dat --(+)--> [PID goc] --> toc do dat (rad/s -> rpm) --+--> [PID dong co 1] --> L298N --> banh 1
-              goc do -|                                         |       ^ rpm1 (encoder 1)
-                                                                +--> [PID dong co 2] --> L298N --> banh 2
-                                                                        ^ rpm2 (encoder 2)
+   SO DO DIEU KHIEN (moi 1 ms trong ngat TIM6) - 2 vong PID noi tiep + 2 PID dong co:
+     x dat (0x14) -(+)-> [PID vi tri] -> goc them -(+)-> goc dat -(+)-> [PID goc] -> toc do dat (rad/s -> rpm) -+
+     x do (TB 2 banh) -|  (D: v xe)  goc dat goc (0x13) -|  goc do -|                                          |
+       +-----------------------------------------------------------------------------------------------------+
+       +--> [PID dong co 1] --> L298N --> banh 1   (^ rpm1, encoder 1)
+       +--> [PID dong co 2] --> L298N --> banh 2   (^ rpm2, encoder 2)
    Uu tien ngat: SysTick 0 > EXTI encoder 1 > TIM6 2
    ==================================================================== */
 
@@ -436,15 +481,12 @@ static float Clampf(float x, float lo, float hi)
     return x;
 }
 
-/* ============================ ENCODER (giai ma x2) ============================ */
-static uint8_t Encoder_ReadA(const Encoder_t *e)
+/* ============================ ENCODER (giai ma x4) ============================ */
+static uint8_t Encoder_ReadAB(const Encoder_t *e)     /* trang thai s = (A << 1) | B */
 {
-    return ((e->portA->IDR & e->pinA) != 0U) ? 1U : 0U;
-}
-
-static uint8_t Encoder_ReadB(const Encoder_t *e)
-{
-    return ((e->portB->IDR & e->pinB) != 0U) ? 1U : 0U;
+    uint8_t a = ((e->portA->IDR & e->pinA) != 0U) ? 2U : 0U;
+    uint8_t b = ((e->portB->IDR & e->pinB) != 0U) ? 1U : 0U;
+    return (uint8_t)(a | b);
 }
 
 static void Encoder_Reset(Encoder_t *e)
@@ -452,38 +494,43 @@ static void Encoder_Reset(Encoder_t *e)
     uint8_t i;
 
     __disable_irq();
-    e->a_prev = Encoder_ReadA(e);
-    e->count  = 0;
+    e->ab_prev = Encoder_ReadAB(e);
+    e->count   = 0;
     e->err    = 0U;
     for (i = 0U; i < SPEED_WIN; i++) { e->hist[i] = 0; e->hist_t[i] = DWT->CYCCNT; }
     e->hist_idx = 0U;
     __enable_irq();
 }
 
-/* Goi trong ngat EXTI moi khi kenh A doi muc (ca suon len va suon xuong).
-   Chieu thuan (A di truoc B): AB = 00 -> 10 -> 11 -> 01 -> 00
-     - suon len A  (00 -> 10): A = 1, B = 0  -> A != B
-     - suon xuong A (11 -> 01): A = 0, B = 1  -> A != B
-   => sau suon cua A: A != B la quay thuan (+1), A == B la quay nguoc (-1).
-   B luon dung yen tai suon cua A (lech pha 90 do) nen doc B luc nay la chac chan. */
+/* Bang giai ma x4: chi so = (s_cu << 2) | s_moi, s = (A << 1) | B.
+   Chieu thuan (A di truoc B): AB = 00 -> 10 -> 11 -> 01 -> 00  (s = 0 -> 2 -> 3 -> 1 -> 0) -> +1,
+   di nguoc thu tu do -> -1. Cung chieu voi ban x2 cu (suon A ma A != B = +1) nen ENCx_INVERT giu nguyen.
+   0: s khong doi (xung nhieu ngan hon thoi gian vao ngat) hoac doi ca A va B (mat 1 suon, khong biet chieu). */
+static const int8_t s_enc_step[16] =
+{
+ /* s_moi:  0   1   2   3        s_cu */
+            0, -1, +1,  0,    /* 0 */
+           +1,  0,  0, -1,    /* 1 */
+           -1,  0,  0, +1,    /* 2 */
+            0, +1, -1,  0     /* 3 */
+};
+
+/* Goi trong ngat EXTI moi khi kenh A HOAC kenh B doi muc (ca suon len va suon xuong).
+   2 kenh cua 1 encoder cung muc uu tien EXTI (1) nen khong ngat long nhau. */
 static void Encoder_ISR(Encoder_t *e)
 {
-    uint8_t a = Encoder_ReadA(e);
-    uint8_t b = Encoder_ReadB(e);
+    uint8_t s = Encoder_ReadAB(e);
+    int8_t  d = s_enc_step[((uint32_t)e->ab_prev << 2) | s];
 
-    if (a == e->a_prev)
-    {
-        e->err++;          /* xung nhieu ngan hon thoi gian vao ngat: bo qua */
-        return;
-    }
-    e->a_prev = a;
-    e->count += (a != b) ? (int32_t)e->dir : -(int32_t)e->dir;
+    e->ab_prev = s;
+    if (d == 0) { e->err++; }
+    else        { e->count += (int32_t)d * (int32_t)e->dir; }
 }
 
 /* Goi moi 1 ms. Toc do = so xung trong cua so truot SPEED_WIN lan lay mau (~10 ms).
    Chia cho THOI GIAN THUC giua 2 lan lay mau (do bang DWT), khong gia dinh dung 1 ms:
    neu ngat TIM6 bi tre, toc do khong bi vot len gia (truoc day tre 25 ms -> rpm do x3).
-   Do phan giai ~6 rpm (x2).                                                           */
+   Do phan giai ~3 rpm (x4, truoc ~6 rpm o x2).                                        */
 static float Encoder_GetRpm(Encoder_t *e)
 {
     uint32_t now   = DWT->CYCCNT;
@@ -939,13 +986,19 @@ static void Control_Step(uint8_t angle_ok)
 {
     float   d1 = 0.0f, d2 = 0.0f;
     float   rpm_ref = 0.0f;
-    float   e_rad;
+    float   e_rad, e_x, ang_ref;
     uint8_t mode  = g_test_mode;
     uint8_t armed = g_armed;
 
     /* 1) toc do 2 banh tu encoder */
     g_rpm1 += SPEED_LPF_ALPHA * (Encoder_GetRpm(&g_enc1) - g_rpm1);
     g_rpm2 += SPEED_LPF_ALPHA * (Encoder_GetRpm(&g_enc2) - g_rpm2);
+
+    /* 1b) vi tri / toc do xe = trung binh 2 banh (count da co dau: duong = tien), tinh tu moc
+           s_x_zero_counts (0 luc khoi dong, PC dat lai bang lenh 0x15). Khong reset count vi do rpm dung no. */
+    g_x_m   = 0.5f * (float)(g_enc1.count + g_enc2.count - s_x_zero_counts) * M_PER_COUNT;
+    g_v_mps = 0.5f * (g_rpm1 + g_rpm2) * RPM_TO_MPS;
+    g_ang_ref_deg = g_bal_setpoint_deg;     /* mac dinh; che do can bang cong them PID vi tri ben duoi */
 
     /* 2) bao ve o che do can bang: mat cam bien hoac nga -> tat dong co */
     if ((armed != 0U) && (mode == TEST_BALANCE))
@@ -963,9 +1016,10 @@ static void Control_Step(uint8_t angle_ok)
         g_armed = armed;
     }
 
-    /* 3) bat / tat dong co hoac doi che do -> xoa trang thai ca 3 PID */
+    /* 3) bat / tat dong co hoac doi che do -> xoa trang thai ca 4 PID */
     if ((armed != s_armed_prev) || (mode != s_mode_prev))
     {
+        PID_Reset(&g_pid_pos);
         PID_Reset(&g_pid_bal);
         PID_Reset(&g_pid1);
         PID_Reset(&g_pid2);
@@ -994,12 +1048,26 @@ static void Control_Step(uint8_t angle_ok)
         break;
 
     case TEST_BALANCE:
-        /* PID goc (giong xe cu). Dau: e = goc - goc dat, nen nghieng ve truoc (goc > 0)
+        /* Vong ngoai: PID vi tri -> goc dat them (do), cong vao goc dat goc tu PC (0x13).
+           de/dt = -v (x dat coi nhu hang so) -> khau D lay tu toc do xe, khong vi phan sai so. */
+        ang_ref = g_bal_setpoint_deg;
+        if (g_pos_enable != 0U)
+        {
+            e_x      = Clampf(g_x_ref_m - g_x_m, -POS_ERR_MAX_M, POS_ERR_MAX_M);
+            ang_ref += PID_UpdateRate(&g_pid_pos, e_x, 0.0f, CTRL_TS, -g_v_mps);
+        }
+        else
+        {
+            PID_Reset(&g_pid_pos);          /* bat lai thi khong mang khau I cu */
+        }
+        g_ang_ref_deg = ang_ref;
+
+        /* Vong trong: PID goc (giong xe cu). Dau: e = goc - goc dat, nen nghieng ve truoc (goc > 0)
            -> toc do dat > 0 -> banh chay toi, dua diem tiep dat ve duoi trong tam.   */
-        /* goc dat la hang so -> de/dt = toc do goc do boi gyro (rad/s).
+        /* goc dat thay doi cham (vong ngoai) -> de/dt ~ toc do goc do boi gyro (rad/s).
            Dung truc tiep gyro lam khau D: sach hon va khong tre so voi
            vi phan goc da loc.                                              */
-        e_rad             = (g_angle_deg - g_bal_setpoint_deg) / RAD_TO_DEG;
+        e_rad             = (g_angle_deg - ang_ref) / RAD_TO_DEG;
         g_speed_ref_radps = PID_UpdateRate(&g_pid_bal, e_rad, 0.0f, CTRL_TS,
                                            g_gyro_dps / RAD_TO_DEG);
         rpm_ref           = g_speed_ref_radps * RADPS_TO_RPM;
@@ -1061,12 +1129,12 @@ static void Params_Fill(ParamsFrame_t *p)
     p->mot_ki     = g_pid1.ki;
     p->mot_kff    = g_pid1.kff;
     p->cmd_cnt    = (uint8_t)g_cmd_ok;
-    p->reserved   = 0U;
+    p->x_zero_cnt = s_x_zero_events;
     p->crc        = Crc8(&p->type, (uint32_t)sizeof(ParamsFrame_t) - 3U);
 }
 
 /* Goi cuoi moi ngat TIM6: dong goi so lieu VUA tinh xong va day ra UART bang DMA
-   (31 byte @ 921600 baud = 0.34 ms, CPU khong phai cho). Neu lan gui truoc chua xong
+   (51 byte @ 921600 baud = 0.55 ms, CPU khong phai cho). Neu lan gui truoc chua xong
    thi bo khung nay (dem g_telem_drop) chu khong cho.                               */
 static void Telemetry_Send(void)
 {
@@ -1098,6 +1166,11 @@ static void Telemetry_Send(void)
                             | ((g_auto_arm != 0U) ? 0x08U : 0x00U)
                             | ((uint8_t)(g_test_mode & 0x03U) << 4));
     f->reserved   = (uint8_t)g_cmd_ok;   /* so lenh PC da nhan (mod 256) -> PC kiem tra duong xuong */
+    f->x_m         = g_x_m;
+    f->v_mps       = g_v_mps;
+    f->x_ref_m     = g_x_ref_m;          /* PC dung lam xac nhan lenh 0x14 */
+    f->ang_ref_deg = g_ang_ref_deg;
+    f->gyro_dps    = g_gyro_dps;
     f->crc        = Crc8(&f->type, (uint32_t)sizeof(TelemFrame_t) - 3U);
 
     if (s_params_pending != 0U)
@@ -1195,6 +1268,22 @@ static void Cmd_Handle(const uint8_t *fr)      /* fr: type, len, payload */
     case CMD_TYPE_GET_PARAMS:
         if (fr[1] != 0U) { g_cmd_bad++; return; }
         s_params_pending = 1U;
+        break;
+
+    case CMD_TYPE_SET_X:                        /* vi tri dat tu thanh keo tren PC (m); xac nhan = x_ref_m trong telemetry */
+        if ((fr[1] != 4U) || (Cmd_GetF32(&fr[2], &v) == 0U)) { g_cmd_bad++; return; }
+        g_x_ref_m = Clampf(v, -POS_REF_MAX_M, POS_REF_MAX_M);
+        break;
+
+    case CMD_TYPE_ZERO_X:                       /* dat moc moi: vi tri hien tai -> x = 0, x dat = 0 -> xe giu tai cho.
+                                                   Chay trong ngat TIM6 (Cmd_Poll) nhu Control_Step -> khong tranh chap.
+                                                   Giu khau I cua PID vi tri (dang bu lech trong tam). */
+        if (fr[1] != 0U) { g_cmd_bad++; return; }
+        s_x_zero_counts  = g_enc1.count + g_enc2.count;
+        g_x_m            = 0.0f;
+        g_x_ref_m        = 0.0f;
+        s_x_zero_events++;
+        s_params_pending = 1U;                  /* gui khung tham so (x_zero_cnt moi) = xac nhan */
         break;
 
     default:
@@ -1342,8 +1431,18 @@ static void Button_Poll(void)
 /* Tu chay: khi xe gan thang dung lien tuc AUTO_ARM_HOLD_MS (luc bat nguon va sau khi nga) */
 static void Auto_Arm_Poll(void)
 {
-    static uint32_t t_ok = 0U;
+    static uint32_t t_ok  = 0U;
+    static uint8_t  first = 1U;
     uint32_t now = HAL_GetTick();
+
+    /* Lan goi dau (ngay sau hieu chuan ~1.25 s): dem tu bay gio, khong tu 0. Neu khong, now - 0 >= 500 ->
+       dong co chay ngay trong ms dau Kalman vua khoi tao (K0 = 0.5, tin gia toc ke) -> cu giat dau tien
+       lam goc uoc luong sai > 10 do. Giu thang 0.5 s nay de Kalman hoi tu truoc khi dong co chay. */
+    if (first != 0U)
+    {
+        first = 0U;
+        t_ok  = now;
+    }
 
     if ((g_auto_arm == 0U) || (g_armed != 0U) || (Can_Arm() == 0U))
     {
@@ -1416,11 +1515,12 @@ int main(void)
   DWT->CYCCNT = 0U;
   DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
 
-  /* 3 bo PID: goc -> toc do (rad/s), va 2 PID toc do dong co (rpm -> %duty) */
+  /* 4 bo PID: vi tri -> goc dat them (do), goc -> toc do (rad/s), va 2 PID toc do dong co (rpm -> %duty) */
+  PID_Init(&g_pid_pos, POS_KP, POS_KI, POS_KD, 0.0f,    POS_D_ALPHA, POS_KAW, POS_ANGLE_MAX_DEG);
   PID_Init(&g_pid_bal, BAL_KP, BAL_KI, BAL_KD, 0.0f,    BAL_D_ALPHA, BAL_KAW, BAL_SPEED_LIMIT);
   PID_Init(&g_pid1,    MOT_KP, MOT_KI, MOT_KD, MOT_KFF, MOT_D_ALPHA, MOT_KAW, DUTY_MAX_PCT);
   PID_Init(&g_pid2,    MOT_KP, MOT_KI, MOT_KD, MOT_KFF, MOT_D_ALPHA, MOT_KAW, DUTY_MAX_PCT);
-  Encoder_Reset(&g_enc1);
+  Encoder_Reset(&g_enc1);           /* count = 0 -> vi tri xe x = 0 tai cho khoi dong */
   Encoder_Reset(&g_enc2);
 
   /* MPU6050: LED sang trong luc hieu chuan (~1.3 s) -> de xe dung yen */
@@ -1726,15 +1826,9 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOE, M1_IN1_Pin|M1_IN2_Pin|M2_IN3_Pin|M2_IN4_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : ENC1_A_Pin ENC2_A_Pin */
-  GPIO_InitStruct.Pin = ENC1_A_Pin|ENC2_A_Pin;
+  /*Configure GPIO pins : ENC1_A_Pin ENC1_B_Pin ENC2_A_Pin ENC2_B_Pin */
+  GPIO_InitStruct.Pin = ENC1_A_Pin|ENC1_B_Pin|ENC2_A_Pin|ENC2_B_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
-  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
-
-  /*Configure GPIO pins : ENC1_B_Pin ENC2_B_Pin */
-  GPIO_InitStruct.Pin = ENC1_B_Pin|ENC2_B_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
 
@@ -1762,8 +1856,14 @@ static void MX_GPIO_Init(void)
   HAL_NVIC_SetPriority(EXTI2_IRQn, 1, 0);
   HAL_NVIC_EnableIRQ(EXTI2_IRQn);
 
+  HAL_NVIC_SetPriority(EXTI3_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI3_IRQn);
+
   HAL_NVIC_SetPriority(EXTI4_IRQn, 1, 0);
   HAL_NVIC_EnableIRQ(EXTI4_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI9_5_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
@@ -1771,14 +1871,14 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
-/* Ngat ngoai encoder: moi suon len / xuong cua kenh A (kenh B khong co ngat) */
+/* Ngat ngoai encoder: moi suon len / xuong cua kenh A va kenh B (giai ma x4) */
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-    if (GPIO_Pin == ENC1_A_Pin)
+    if ((GPIO_Pin == ENC1_A_Pin) || (GPIO_Pin == ENC1_B_Pin))
     {
         Encoder_ISR(&g_enc1);
     }
-    else if (GPIO_Pin == ENC2_A_Pin)
+    else if ((GPIO_Pin == ENC2_A_Pin) || (GPIO_Pin == ENC2_B_Pin))
     {
         Encoder_ISR(&g_enc2);
     }

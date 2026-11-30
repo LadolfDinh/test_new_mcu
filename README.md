@@ -6,7 +6,7 @@ Có thêm mô phỏng MuJoCo chạy **chính code C của firmware** và mô hì
 
 ```
  MPU6050 ─I2C1─┐                    USART1 921600              WiFi UDP
- Encoder x2 ───┤  STM32F407VET  ◄──────────────────►  ESP32  ◄───────────►  PC: pc_monitor/app.py
+ Encoder x4 ───┤  STM32F407VET  ◄──────────────────►  ESP32  ◄───────────►  PC: pc_monitor/app.py
  L298N + 2 ĐC ─┘  (testNewBrain)   PA9/PA10 ↔ GPIO16/17  (esp32_bridge)  4210/4211   (PyQt6 + pyqtgraph)
                                    khung AA 55 | type | len | payload | CRC-8
 ```
@@ -18,7 +18,7 @@ Có thêm mô phỏng MuJoCo chạy **chính code C của firmware** và mô hì
 | Vi điều khiển chính | Kit STM32F407VET6 (168 MHz) | CubeMX 6.18, Keil MDK-ARM (ARMCLANG V6.24), nạp qua SWD (PA13/PA14) |
 | Cầu nối WiFi | ESP32 DevKit | Arduino IDE, board "ESP32 Dev Module", lõi *esp32 by Espressif* 3.x |
 | Cảm biến góc | MPU6050 | I2C1 400 kHz, lọc Kalman gyro + gia tốc |
-| Động cơ | 2 động cơ DC có encoder (11 xung/vòng, hộp số 1:45) | đọc cả 2 sườn kênh A qua EXTI |
+| Động cơ | 2 động cơ DC có encoder (11 xung/vòng, hộp số 1:45), bánh bán kính 33 mm | giải mã x4: EXTI cả 2 sườn kênh A và B (1980 xung/vòng bánh) |
 | Driver | L298N | PWM TIM1 10 kHz |
 
 ### Bảng chân STM32
@@ -46,10 +46,12 @@ Nhớ nối chung GND giữa STM32 và ESP32.
 
 ## Firmware STM32 – tóm tắt
 
-- Tất cả chạy trong ngắt **TIM6 mỗi 1 ms** (`CTRL_TS`): đọc MPU6050 → Kalman → PID góc → tốc độ đặt → 2 PID tốc độ động cơ → PWM.
+- Tất cả chạy trong ngắt **TIM6 mỗi 1 ms** (`CTRL_TS`): đọc MPU6050 → Kalman → **PID vị trí** (x từ encoder, x = 0 lúc
+  khởi động) → góc đặt → PID góc → tốc độ đặt → 2 PID tốc độ động cơ → PWM.
 - Chế độ thử (`TEST_*` trong `main.c`): 0 dừng · 1 duty cố định · 2 hai PID động cơ · 3 cân bằng.
-- Telemetry khung `0x01` gửi bằng DMA 500 khung/s (`TELEM_DIV 2`); trường `tick` tính theo đơn vị 2 ms.
-- Lệnh từ PC (DMA vòng, đọc mỗi 1 ms): `0x10` đặt rpm · `0x11` đặt PID góc + góc đặt · `0x12` hỏi tham số (trả khung `0x02`) · `0x13` đặt góc nghiêng.
+- Telemetry khung `0x01` (51 byte) gửi bằng DMA 500 khung/s (`TELEM_DIV 2`); trường `tick` tính theo đơn vị 2 ms.
+  Cuối khung: vị trí `x`, tốc độ xe `v`, vị trí đặt `x_ref`, góc đặt thật `ang_ref`, tốc độ nghiêng `gyro` (°/s).
+- Lệnh từ PC (DMA vòng, đọc mỗi 1 ms): `0x10` đặt rpm · `0x11` đặt PID góc + góc đặt · `0x12` hỏi tham số (trả khung `0x02`) · `0x13` đặt góc nghiêng · `0x14` đặt vị trí x (m) · `0x15` đặt mốc x = 0 tại vị trí hiện tại.
 
 ## Bắt đầu nhanh
 

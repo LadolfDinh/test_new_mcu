@@ -72,14 +72,15 @@ void HAL_Delay(uint32_t ms);
 
 /* ---------- TIM ---------- */
 typedef struct { uint32_t id; } TIM_TypeDef;
-typedef struct { TIM_TypeDef *Instance; uint32_t ARR; uint32_t CCR1; } TIM_HandleTypeDef;
+typedef struct { TIM_TypeDef *Instance; uint32_t ARR; uint32_t CCR1; uint32_t CCR2; } TIM_HandleTypeDef;
 extern TIM_TypeDef sim_tim[3];
 #define TIM1 (&sim_tim[0])
 #define TIM6 (&sim_tim[1])
 #define TIM8 (&sim_tim[2])
 #define TIM_CHANNEL_1 0U
+#define TIM_CHANNEL_2 4U
 #define __HAL_TIM_GET_AUTORELOAD(h) ((h)->ARR)
-#define __HAL_TIM_SET_COMPARE(h, ch, v) do { (void)(ch); (h)->CCR1 = (uint32_t)(v); } while (0)
+#define __HAL_TIM_SET_COMPARE(h, ch, v) do { if ((ch) == TIM_CHANNEL_2) { (h)->CCR2 = (uint32_t)(v); } else { (h)->CCR1 = (uint32_t)(v); } } while (0)
 static inline HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *h, uint32_t ch) { (void)h; (void)ch; return HAL_OK; }
 static inline HAL_StatusTypeDef HAL_TIM_Base_Start_IT(TIM_HandleTypeDef *h) { (void)h; return HAL_OK; }
 
@@ -101,10 +102,43 @@ static inline HAL_StatusTypeDef HAL_I2C_Init(I2C_HandleTypeDef *h) { (void)h; re
 static inline HAL_StatusTypeDef HAL_I2C_DeInit(I2C_HandleTypeDef *h) { (void)h; return HAL_OK; }
 
 /* ---------- UART + DMA (telemetry): coi nhu gui xong ngay ---------- */
-typedef enum { HAL_UART_STATE_READY = 0x20U, HAL_UART_STATE_BUSY_TX = 0x21U } HAL_UART_StateTypeDef;
-typedef struct { volatile HAL_UART_StateTypeDef gState; } UART_HandleTypeDef;
-typedef struct { uint32_t dummy; } DMA_HandleTypeDef;
+typedef enum { HAL_UART_STATE_READY = 0x20U, HAL_UART_STATE_BUSY_TX = 0x21U,
+               HAL_UART_STATE_BUSY_RX = 0x22U } HAL_UART_StateTypeDef;
+typedef struct { uint32_t dummy; } DMA_Stream_TypeDef;
+typedef struct {
+    DMA_Stream_TypeDef *Instance;
+    struct { uint32_t Channel, Direction, PeriphInc, MemInc, PeriphDataAlignment,
+             MemDataAlignment, Mode, Priority, FIFOMode; } Init;
+    volatile uint32_t NDTR;            /* __HAL_DMA_GET_COUNTER: 0 -> khong co byte lenh nao toi */
+} DMA_HandleTypeDef;
+typedef struct { volatile uint32_t CR3; } USART_TypeDef;
+typedef struct {
+    volatile HAL_UART_StateTypeDef gState;
+    volatile HAL_UART_StateTypeDef RxState;
+    USART_TypeDef     *Instance;
+    DMA_HandleTypeDef *hdmarx;
+} UART_HandleTypeDef;
 static inline HAL_StatusTypeDef HAL_UART_Transmit_DMA(UART_HandleTypeDef *h, uint8_t *p, uint16_t n)
 { (void)h; (void)p; (void)n; return HAL_OK; }
+
+/* ---------- UART RX + DMA vong tron (lenh PC -> STM32): mo phong khong nhan byte nao ---------- */
+static DMA_Stream_TypeDef sim_dma2_stream2;
+#define DMA2_Stream2          (&sim_dma2_stream2)
+#define DMA_CHANNEL_4         0U
+#define DMA_PERIPH_TO_MEMORY  0U
+#define DMA_PINC_DISABLE      0U
+#define DMA_MINC_ENABLE       0U
+#define DMA_PDATAALIGN_BYTE   0U
+#define DMA_MDATAALIGN_BYTE   0U
+#define DMA_CIRCULAR          0U
+#define DMA_PRIORITY_LOW      0U
+#define DMA_FIFOMODE_DISABLE  0U
+#define USART_CR3_EIE         1U
+#define ATOMIC_CLEAR_BIT(REG, BIT)        do { } while (0)    /* khong danh gia REG (Instance = NULL) */
+#define __HAL_LINKDMA(h, field, dma)      do { (h)->field = &(dma); } while (0)
+#define __HAL_DMA_GET_COUNTER(h)          ((h)->NDTR)
+static inline HAL_StatusTypeDef HAL_DMA_Init(DMA_HandleTypeDef *h) { (void)h; return HAL_OK; }
+static inline HAL_StatusTypeDef HAL_UART_Receive_DMA(UART_HandleTypeDef *h, uint8_t *p, uint16_t n)
+{ (void)p; (void)n; h->RxState = HAL_UART_STATE_BUSY_RX; return HAL_OK; }
 
 #endif

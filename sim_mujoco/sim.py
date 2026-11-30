@@ -18,8 +18,9 @@ def build_xml(P, lifted=False):
     m = P['BODY_MASS']
     h = P['COM_HEIGHT']
     ixx = m / 12.0 * (by ** 2 + bz ** 2)
-    iyy = m / 12.0 * (bx ** 2 + bz ** 2)
+    iyy = P.get('BODY_IYY') or m / 12.0 * (bx ** 2 + bz ** 2)   # quan tinh doc (quanh truc banh) qua trong tam
     izz = m / 12.0 * (bx ** 2 + by ** 2)
+    ixx = min(max(ixx, abs(iyy - izz)), iyy + izz)   # MuJoCo doi bat dang thuc tam giac khi BODY_IYY dat tay
     r, w, mw = P['WHEEL_RADIUS'], P['WHEEL_WIDTH'], P['WHEEL_MASS']
     iw_ax = 0.5 * mw * r * r
     iw_tr = mw * (3 * r * r + w * w) / 12.0
@@ -31,6 +32,38 @@ def build_xml(P, lifted=False):
         f'    <geom type="box" size="0.003 0.25 0.0005" pos="{x / 10:.1f} 0 0.0005" '
         f'rgba="{".45 .45 .45" if x % 10 == 0 else ".72 .72 .72"} 1" contype="0" conaffinity="0"/>'
         for x in range(-20, 61))
+    # ma sat lan can condim 6 (MuJoCo lay max condim / max he so cua 2 geom -> san de 0)
+    roll = P.get('ROLL_FRICTION', 0.0)
+    tire_fr = f'friction="{P["GROUND_FRICTION"]} 0.005 {roll}" condim="{6 if roll > 0 else 3}"'
+    floor_fr = f'friction="{P["GROUND_FRICTION"]} 0.005 {0.0 if roll > 0 else 0.0001}"'
+    bl = P.get('BACKLASH_DEG', 0.0)
+    drive = (f'armature="{P["ROTOR_INERTIA_OUT"]}" frictionloss="{P["GEAR_FRICTION"]}"')
+
+    def wheel(side, y):
+        geoms = (f'<geom type="cylinder" size="{r} {w/2}" euler="90 0 0" rgba=".1 .1 .1 1" mass="0" {tire_fr}/>\n'
+                 f'        <geom type="box" size="{r*0.8} {w/2+0.001} 0.004" rgba=".9 .8 .1 1" mass="0" '
+                 f'contype="0" conaffinity="0"/>')
+        wheel_in = f'<inertial pos="0 0 0" mass="{mw}" diaginertia="{iw_tr} {iw_ax} {iw_tr}"/>'
+        if bl <= 0:
+            return f"""      <body name="wheel_{side}" pos="0 {y} 0">
+        <joint name="wheel_{side}" type="hinge" axis="0 1 0" {drive}/>
+        {wheel_in}
+        {geoms}
+      </body>"""
+        # wheel_x: truc ra hop so (dong co, encoder); tire_x: banh, lac tu do trong khe +-bl/2 (khop play_x)
+        return f"""      <body name="wheel_{side}" pos="0 {y} 0">
+        <joint name="wheel_{side}" type="hinge" axis="0 1 0" {drive}/>
+        <inertial pos="0 0 0" mass="0.005" diaginertia="1e-7 1e-7 1e-7"/>
+        <body name="tire_{side}">
+          <joint name="play_{side}" type="hinge" axis="0 1 0" limited="true" range="{-bl / 2} {bl / 2}"
+                 frictionloss="{P.get('WHEEL_BEARING_FRICTION', 0.0)}" solreflimit="{P.get('BACKLASH_TC', 0.002)} 1"
+                 solimplimit="0.95 0.99 0.001"/>
+          {wheel_in}
+          {geoms}
+        </body>
+      </body>"""
+    excl = ('' if bl <= 0 else
+            '<contact><exclude body1="chassis" body2="tire_L"/><exclude body1="chassis" body2="tire_R"/></contact>')
     return f"""
 <mujoco model="xe_2_banh">
   <compiler angle="degree"/>
@@ -41,7 +74,7 @@ def build_xml(P, lifted=False):
   </asset>
   <worldbody>
     <light pos="0 0 2" dir="0 0 -1" directional="true" castshadow="false"/>
-    <geom name="floor" type="plane" size="10 1.5 0.1" rgba=".9 .9 .9 1" friction="{P['GROUND_FRICTION']} 0.005 0.0001"/>
+    <geom name="floor" type="plane" size="10 1.5 0.1" rgba=".9 .9 .9 1" {floor_fr}/>
 {marks}
     <body name="chassis" pos="0 0 {0.25 if lifted else r}">
       {'' if lifted else '<freejoint name="root"/>'}
@@ -50,20 +83,11 @@ def build_xml(P, lifted=False):
       <geom name="axle" type="cylinder" size="0.006 {yw}" euler="90 0 0" rgba=".3 .3 .3 1" mass="0" contype="0" conaffinity="0"/>
       <geom name="com_mark" type="sphere" size="0.012" pos="{P['COM_X_OFFSET']} 0 {h}" rgba="1 .2 .2 1" mass="0" contype="0" conaffinity="0"/>
       <site name="imu" pos="0 0 {P['IMU_HEIGHT']}" size="0.008" rgba="0 1 0 1"/>
-      <body name="wheel_L" pos="0 {yw} 0">
-        <joint name="wheel_L" type="hinge" axis="0 1 0" armature="{P['ROTOR_INERTIA_OUT']}" frictionloss="{P['GEAR_FRICTION']}"/>
-        <inertial pos="0 0 0" mass="{mw}" diaginertia="{iw_tr} {iw_ax} {iw_tr}"/>
-        <geom type="cylinder" size="{r} {w/2}" euler="90 0 0" rgba=".1 .1 .1 1" mass="0" friction="{P['GROUND_FRICTION']} 0.005 0.0001"/>
-        <geom type="box" size="{r*0.8} {w/2+0.001} 0.004" rgba=".9 .8 .1 1" mass="0" contype="0" conaffinity="0"/>
-      </body>
-      <body name="wheel_R" pos="0 {-yw} 0">
-        <joint name="wheel_R" type="hinge" axis="0 1 0" armature="{P['ROTOR_INERTIA_OUT']}" frictionloss="{P['GEAR_FRICTION']}"/>
-        <inertial pos="0 0 0" mass="{mw}" diaginertia="{iw_tr} {iw_ax} {iw_tr}"/>
-        <geom type="cylinder" size="{r} {w/2}" euler="90 0 0" rgba=".1 .1 .1 1" mass="0" friction="{P['GROUND_FRICTION']} 0.005 0.0001"/>
-        <geom type="box" size="{r*0.8} {w/2+0.001} 0.004" rgba=".9 .8 .1 1" mass="0" contype="0" conaffinity="0"/>
-      </body>
+{wheel('L', yw)}
+{wheel('R', -yw)}
     </body>
   </worldbody>
+  {excl}
   <actuator>
     <motor name="m1" joint="wheel_L" gear="1" ctrllimited="false"/>
     <motor name="m2" joint="wheel_R" gear="1" ctrllimited="false"/>

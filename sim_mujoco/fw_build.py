@@ -39,31 +39,34 @@ def read_defines(main_c):
     """Doc cac #define so trong main.c -> dict (bo hau to f/U, tinh bieu thuc don gian)."""
     src = open(main_c, encoding='utf-8', errors='replace').read()
     out = {}
-    for m in re.finditer(r'^\s*#define\s+(\w+)\s+(.+?)\s*(?:/\*.*)?$', src, re.M):
-        name, expr = m.group(1), m.group(2).strip()
-        e = re.sub(r'(?<=[0-9.])[fFuU]+\b', '', expr)
-        e = re.sub(r'\(\s*(?:uint\d+_t|int\d+_t|float)\s*\)', '', e)
-        try:
-            out[name] = eval(e, {'__builtins__': {}}, dict(out))
-        except Exception:
-            pass
+    defs = re.findall(r'^\s*#define\s+(\w+)\s+(.+?)\s*(?:/\*.*)?$', src, re.M)
+    for _ in range(3):       # vai luot: #define co the dung ten khai bao phia sau (BAL_SPEED_LIMIT <- RPM_REF_MAX)
+        for name, expr in defs:
+            if name in out:
+                continue
+            e = re.sub(r'(?<=[0-9.])[fFuU]+\b', '', expr.strip())
+            e = re.sub(r'\(\s*(?:uint\d+_t|int\d+_t|float)\s*\)', '', e)
+            try:
+                out[name] = eval(e, {'__builtins__': {}}, dict(out))
+            except Exception:
+                pass
     return out
 
 
 def read_cubemx(main_c):
-    """Chu ky TIM6 va tan so PWM TIM1/TIM8 tu ham MX_TIMx_Init."""
+    """Chu ky TIM6 va tan so PWM TIM1 (CH1 = dong co 1, CH2 = dong co 2, tu 27/11) tu ham MX_TIMx_Init."""
     src = open(main_c, encoding='utf-8', errors='replace').read()
 
     def get(h, field):
         m = re.search(r'%s\.Init\.%s\s*=\s*(\d+)' % (h, field), src)
         return int(m.group(1)) if m else None
     r = {}
-    for h in ('htim1', 'htim6', 'htim8'):
+    for h in ('htim1', 'htim6'):
         r[h] = (get(h, 'Prescaler'), get(h, 'Period'))
-    # clock: APB2 timer 168 MHz (TIM1, TIM8), APB1 timer 84 MHz (TIM6) - theo SystemClock_Config
+    # clock: APB2 timer 168 MHz (TIM1), APB1 timer 84 MHz (TIM6) - theo SystemClock_Config
     r['tick_s'] = (r['htim6'][0] + 1) * (r['htim6'][1] + 1) / 84e6
     r['pwm1_hz'] = 168e6 / ((r['htim1'][0] + 1) * (r['htim1'][1] + 1))
-    r['pwm2_hz'] = 168e6 / ((r['htim8'][0] + 1) * (r['htim8'][1] + 1))
+    r['pwm2_hz'] = r['pwm1_hz']          # 2 dong co chung TIM1
     return r
 
 
@@ -72,7 +75,7 @@ def generate(main_c, main_h):
     hdr = open(main_h, encoding='utf-8', errors='replace').read()
     pins = '\n'.join(re.findall(r'^#define \w+_(?:Pin|GPIO_Port) .*$', hdr, re.M))
     cm = read_cubemx(main_c)
-    a1, a6, a8 = cm['htim1'][1], cm['htim6'][1], cm['htim8'][1]
+    a1, a6 = cm['htim1'][1], cm['htim6'][1]
     blk3 = block(src, '3')
     pv = block(src, 'PV')
     gnames = sorted(set(re.findall(r'^\s*(?:volatile\s+)?\w+\s+(g_\w+)\s*(?:=|;|\[)', pv, re.M)))
@@ -89,9 +92,8 @@ def generate(main_c, main_h):
 {block(src, 'PD')}
 /* ===== bien HAL (thay cho phan CubeMX) ===== */
 I2C_HandleTypeDef hi2c1;
-TIM_HandleTypeDef htim1 = {{TIM1, {a1}U, 0U}};
-TIM_HandleTypeDef htim6 = {{TIM6, {a6}U, 0U}};
-TIM_HandleTypeDef htim8 = {{TIM8, {a8}U, 0U}};
+TIM_HandleTypeDef htim1 = {{TIM1, {a1}U, 0U, 0U}};
+TIM_HandleTypeDef htim6 = {{TIM6, {a6}U, 0U, 0U}};
 UART_HandleTypeDef huart1 = {{HAL_UART_STATE_READY}};
 DMA_HandleTypeDef hdma_usart1_tx;
 
@@ -130,9 +132,14 @@ SIM_API void sim_set_time(uint32_t ms, uint32_t cyc) {{ sim_ms = ms; sim_dwt.CYC
 SIM_API void sim_set_input(int port, uint16_t pin, int level)
 {{ if (level) sim_gpio[port].IDR |= pin; else sim_gpio[port].IDR &= ~(uint32_t)pin; }}
 SIM_API uint32_t sim_get_odr(int port) {{ return sim_gpio[port].ODR; }}
-SIM_API void sim_get_pwm(uint32_t *ccr1, uint32_t *arr1, uint32_t *ccr8, uint32_t *arr8)
-{{ *ccr1 = htim1.CCR1; *arr1 = htim1.ARR; *ccr8 = htim8.CCR1; *arr8 = htim8.ARR; }}
+SIM_API void sim_get_pwm(uint32_t *ccr1, uint32_t *arr1, uint32_t *ccr2, uint32_t *arr2)
+{{ *ccr1 = htim1.CCR1; *arr1 = htim1.ARR; *ccr2 = htim1.CCR2; *arr2 = htim1.ARR; }}
 SIM_API void sim_exti(uint16_t pin) {{ HAL_GPIO_EXTI_Callback(pin); }}
+/* lenh PC -> STM32: ghi byte vao bo dem DMA vong tron s_cmd_rx nhu DMA that (Cmd_Poll doc o ngat TIM6 sau) */
+SIM_API void sim_uart_rx(const uint8_t *p, int n)
+{{ static uint16_t wr = 0U; int i;
+   for (i = 0; i < n; i++) {{ s_cmd_rx[wr] = p[i]; wr = (uint16_t)((wr + 1U) % CMD_RX_BUF); }}
+   s_hdma_usart1_rx.NDTR = (uint32_t)(CMD_RX_BUF - wr); }}
 SIM_API void sim_tim6_irq(void) {{ HAL_TIM_PeriodElapsedCallback(&htim6); }}
 SIM_API void sim_init(void) {{ sim_mpu_regs[0x75] = 0x68U;
 {blk2}
@@ -244,6 +251,7 @@ class Firmware:
         L.sim_get_odr.restype = ctypes.c_uint32
         L.sim_exti.argtypes = [ctypes.c_uint16]
         L.sim_get_pwm.argtypes = [ctypes.POINTER(ctypes.c_uint32)] * 4
+        L.sim_uart_rx.argtypes = [ctypes.c_char_p, ctypes.c_int]
         L.sim_addr.argtypes = [ctypes.c_char_p]
         L.sim_addr.restype = ctypes.c_void_p
         self.regs = (ctypes.c_uint8 * 128).in_dll(L, 'sim_mpu_regs')
@@ -277,6 +285,10 @@ class Firmware:
     def set_delay_cb(self, fn):
         self._cb = DELAY_CB(fn)
         self.lib.sim_set_delay_cb(self._cb)
+
+    def uart_rx(self, frame: bytes):
+        """Gui khung lenh PC (vd pc_monitor/protocol.build_set_x(0.3)) vao USART1 RX cua STM32."""
+        self.lib.sim_uart_rx(frame, len(frame))
 
     def pwm(self):
         v = [ctypes.c_uint32() for _ in range(4)]

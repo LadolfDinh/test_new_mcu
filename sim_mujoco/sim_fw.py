@@ -6,7 +6,7 @@ Phan cung gia lap (moi buoc vat ly 0.5 ms):
   - MPU6050: ghi thanh ghi tho 0x3B..0x48 (int16, big-endian) theo cau hinh ma code da ghi
              vao 0x1A/0x1B/0x1C (DLPF, thang do). Code doc bang HAL_I2C_Mem_Read nhu that.
   - Encoder: sinh xung A/B vuong pha (11 xung/vong truc dong co, hop so 1:45) tren dung chan
-             trong main.h; moi suon kenh A goi HAL_GPIO_EXTI_Callback -> Encoder_ISR.
+             trong main.h; moi suon kenh A va kenh B goi HAL_GPIO_EXTI_Callback -> Encoder_ISR (x4).
   - TIM6:    goi HAL_TIM_PeriodElapsedCallback dung chu ky tinh tu PSC/ARR cua MX_TIM6_Init.
   - DWT->CYCCNT, HAL_GetTick: chay theo thoi gian mo phong (168 MHz).
   - L298N:   doc CCR/ARR cua TIM1, TIM8 va muc chan IN1..IN4 -> dien ap dong co.
@@ -65,8 +65,17 @@ class FwSim:
         self.data = mujoco.MjData(self.model)
         m, d = self.model, self.data
         self.lifted = lifted
+        # wheel_x = phia dong co (encoder + momen); play_x (neu BACKLASH_DEG > 0) = banh lech so voi truc ra
         self.jq = [m.joint('wheel_L').qposadr[0], m.joint('wheel_R').qposadr[0]]
         self.jv = [m.joint('wheel_L').dofadr[0], m.joint('wheel_R').dofadr[0]]
+        has_play = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, 'play_L') >= 0
+        self.jpq = [m.joint('play_%s' % s).qposadr[0] for s in 'LR'] if has_play else []
+        self.jpv = [m.joint('play_%s' % s).dofadr[0] for s in 'LR'] if has_play else []
+        self.tq_noise = [0.0, 0.0]
+        self.tq_a = math.exp(-2 * math.pi * P.get('TORQUE_NOISE_HZ', 20.0) * P['SIM_DT'])
+        # khe gach: luc dat vao than banh (tire_x neu co do ro, khong thi wheel_x)
+        self.tire_ids = [m.body(('tire_%s' if has_play else 'wheel_%s') % s).id for s in 'LR']
+        self.seam_n = mujoco.mj_getTotalmass(m) * 9.81 / 2.0       # luc phap tuyen moi banh (N)
         self.acc_adr = m.sensor('acc').adr[0]
         self.gyr_adr = m.sensor('gyro').adr[0]
         self.body_id = m.body('chassis').id
@@ -133,7 +142,8 @@ class FwSim:
         self.t_release = None
         self.held = not lifted
         self.log = {k: [] for k in ('t', 'angle_true', 'angle_est', 'gyro_est', 'rpm_ref', 'rpm1', 'rpm2',
-                                    'duty1', 'duty2', 'x', 'armed', 'kf_bias', 'w1_true', 'w2_true')}
+                                    'duty1', 'duty2', 'x', 'armed', 'kf_bias', 'w1_true', 'w2_true',
+                                    'x_fw', 'v_fw', 'x_ref', 'ang_ref')}
 
     # ------------------------------------------------------------------
     def _hold(self):
@@ -142,6 +152,8 @@ class FwSim:
         d.qpos[3:7] = self.quat0
         d.qvel[:] = 0.0
         d.qpos[self.jq[0]] = d.qpos[self.jq[1]] = 0.0
+        for j in self.jpq:
+            d.qpos[j] = 0.0
 
     def _set_time(self):
         cyc = int(round(self.t * 168e6)) & 0xFFFFFFFF
@@ -200,6 +212,22 @@ class FwSim:
     def _armed(self):
         return self.fw.get('g_armed', C_U8) != 0
 
+    # ------------------------------ khe gach ------------------------------
+    def _seam_force(self, x):
+        """Luc ngang (N) khe gach tac dung len 1 banh co tam o x (m, toa do the gioi)."""
+        P = self.P
+        pitch, w = P.get('SEAM_PITCH_M', 0.0), P.get('SEAM_WIDTH_M', 0.0)
+        if pitch <= 0 or w <= 0:
+            return 0.0
+        u = (x - P.get('SEAM_OFFSET_M', 0.0) + 0.5 * pitch) % pitch - 0.5 * pitch   # lech so voi khe gan nhat
+        if abs(u) >= 0.5 * w:
+            return 0.0
+        f_max = self.seam_n * 0.5 * w / P['WHEEL_RADIUS']
+        eps = 0.05 * w      # sat tam khe: doc tuyen tinh thay vi doi dau dot ngot (banh tua 2 mep, tranh rung so)
+        if abs(u) < eps:
+            return -f_max * (1 - eps / (0.5 * w)) * u / eps
+        return -math.copysign(f_max * (1 - abs(u) / (0.5 * w)), u)
+
     # ------------------------------ encoder ------------------------------
     def _encoders(self):
         fw, pins = self.fw, self.pins
@@ -209,15 +237,17 @@ class FwSim:
             n = self.enc_n[i]
             step = 1 if n_new > n else -1
             while n != n_new:
-                n_old_a = (n % 4) in (1, 2)
+                st0 = n % 4
                 n += step
                 st = n % 4                      # thu tu thuan: AB = 00 -> 10 -> 11 -> 01
                 a = st in (1, 2)
                 b = st in (2, 3)
                 fw.lib.sim_set_input(pb[0], pb[1], int(b))
                 fw.lib.sim_set_input(pa[0], pa[1], int(a))
-                if a != n_old_a:
+                if a != (st0 in (1, 2)):
                     fw.lib.sim_exti(pa[1])      # ngat EXTI suon kenh A
+                if b != (st0 in (2, 3)):
+                    fw.lib.sim_exti(pb[1])      # ngat EXTI suon kenh B (firmware giai ma x4)
             self.enc_n[i] = n
 
     # ------------------------------ L298N ------------------------------
@@ -242,9 +272,16 @@ class FwSim:
                 self.duty_hw = self.pending[1]
                 self.pending = None
         if not self.held:
+            sn = P.get('TORQUE_NOISE_NM', 0.0)
             for i in range(2):
-                d.ctrl[i] = motor_torque(self.duty_hw[i], d.qvel[self.jv[i]], P)
+                if sn > 0:   # AR(1): rms dung bang sn, bang thong TORQUE_NOISE_HZ
+                    a = self.tq_a
+                    self.tq_noise[i] = a * self.tq_noise[i] + math.sqrt(1 - a * a) * sn * self.rng.normal()
+                d.ctrl[i] = motor_torque(self.duty_hw[i], d.qvel[self.jv[i]], P) + self.tq_noise[i]
             d.xfrc_applied[self.body_id, :] = 0
+            if not self.lifted:
+                for b in self.tire_ids:
+                    d.xfrc_applied[b, 0] = self._seam_force(d.xpos[b][0])
             for (t0, t1, fx) in self.push:          # thoi diem tinh tu luc tha tay
                 if t0 <= self.t_rel < t1:
                     d.xfrc_applied[self.body_id, 0] = fx
@@ -281,8 +318,14 @@ class FwSim:
         L['x'].append(self.data.qpos[0] if not self.lifted else 0.0)
         L['armed'].append(armed)
         L['kf_bias'].append(fw.get('g_kf_bias_dps'))
-        L['w1_true'].append(self.data.qvel[self.jv[0]] * 9.549297)
-        L['w2_true'].append(self.data.qvel[self.jv[1]] * 9.549297)
+        pv = [self.data.qvel[j] for j in self.jpv] or [0.0, 0.0]     # banh = truc ra + lech trong khe ho
+        L['w1_true'].append((self.data.qvel[self.jv[0]] + pv[0]) * 9.549297)
+        L['w2_true'].append((self.data.qvel[self.jv[1]] + pv[1]) * 9.549297)
+        # dung cac bien firmware gui len PC (khung 0x01) de so truc tiep voi CSV xe that
+        L['x_fw'].append(fw.get('g_x_m'))
+        L['v_fw'].append(fw.get('g_v_mps'))
+        L['x_ref'].append(fw.get('g_x_ref_m'))
+        L['ang_ref'].append(fw.get('g_ang_ref_deg'))
         if armed:
             self.was_armed = True
         if self.mode == 3 and self.was_armed and (not armed or abs(self.true_pitch_deg()) > 45):

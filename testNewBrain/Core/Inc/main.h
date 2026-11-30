@@ -64,11 +64,13 @@ void Error_Handler(void);
 #define ENC1_A_EXTI_IRQn EXTI2_IRQn
 #define ENC1_B_Pin GPIO_PIN_3
 #define ENC1_B_GPIO_Port GPIOE
+#define ENC1_B_EXTI_IRQn EXTI3_IRQn
 #define ENC2_A_Pin GPIO_PIN_4
 #define ENC2_A_GPIO_Port GPIOE
 #define ENC2_A_EXTI_IRQn EXTI4_IRQn
 #define ENC2_B_Pin GPIO_PIN_5
 #define ENC2_B_GPIO_Port GPIOE
+#define ENC2_B_EXTI_IRQn EXTI9_5_IRQn
 #define BTN_K1_Pin GPIO_PIN_0
 #define BTN_K1_GPIO_Port GPIOA
 #define LED_D2_Pin GPIO_PIN_1

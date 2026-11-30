@@ -60,3 +60,8 @@ Desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# ai-kit
+.agents/skills/ai-multimodal/.env
+.claude/skills/ai-multimodal/.env
+repomix-output.xml

@@ -25,12 +25,18 @@ TELEM_DIV = 1            # PHẢI khớp TELEM_DIV trong STM32 (dùng để đ�
 
 # type -> (định dạng struct của payload, tên các trường)
 FRAME_TYPES: dict[int, tuple[str, tuple[str, ...]]] = {
-    0x01: ("<IffffhhBB",
+    # reserved = số lệnh PC mà STM32 đã nhận (đếm 0..255)
+    # x, v, x_ref: vị trí xe (m, 0 = lúc khởi động, dương = tiến), tốc độ xe (m/s), vị trí đặt (m)
+    # ang_ref: góc đặt THẬT của PID góc (độ) = góc đặt gốc (thanh kéo góc) + đầu ra PID vị trí
+    # gyro: tốc độ nghiêng dθ/dt (độ/s) = gyro đã trừ bias, cùng dấu với angle
+    0x01: ("<IffffhhBB5f",
            ("tick", "angle", "rpm_ref", "rpm1", "rpm2",
-            "duty1", "duty2", "status", "reserved")),   # reserved = số lệnh PC mà STM32 đã nhận (đếm 0..255)
+            "duty1", "duty2", "status", "reserved",
+            "x", "v", "x_ref", "ang_ref", "gyro")),
     # PID đang dùng trên STM32 (ParamsFrame_t). Gửi khi khởi động, khi PC hỏi, và sau mỗi lần PC đổi PID (= xác nhận).
+    # x_zero_cnt = số lần STM32 đã đặt mốc x = 0 theo lệnh 0x15 (đếm 0..255) -> PC dùng làm xác nhận
     0x02: ("<7fBB",
-           ("bal_kp", "bal_ki", "bal_kd", "bal_sp", "mot_kp", "mot_ki", "mot_kff", "cmd_cnt", "reserved")),
+           ("bal_kp", "bal_ki", "bal_kd", "bal_sp", "mot_kp", "mot_ki", "mot_kff", "cmd_cnt", "x_zero_cnt")),
 }
 TYPE_STATE = 0x01
 TYPE_PARAMS = 0x02
@@ -98,7 +104,7 @@ def build_frame(ftype: int, payload: bytes) -> bytes:
 
 # ---- lệnh PC -> STM32 (ESP32 chuyển nguyên gói AA 55 xuống UART) ----
 CMD_SET_RPM = 0x10       # payload float32 rpm - PHẢI khớp CMD_TYPE_SET_RPM trong main.c
-RPM_REF_MAX = 100.0      # PHẢI khớp RPM_REF_MAX trong main.c
+RPM_REF_MAX = 150.0      # PHẢI khớp RPM_REF_MAX trong main.c
 
 
 def build_set_rpm(rpm: float) -> bytes:
@@ -126,6 +132,23 @@ SP_MAX_DEG = 3.0         # phạm vi thanh kéo trên PC: ±3° (STM32 vẫn nh�
 def build_set_sp(deg: float) -> bytes:
     """Chỉ đổi góc nghiêng đặt, giữ nguyên PID."""
     return build_frame(CMD_SET_SP, struct.pack("<f", float(deg)))
+
+
+CMD_SET_X = 0x14         # payload float32: vị trí đặt (m), 0 = chỗ khởi động. PHẢI khớp CMD_TYPE_SET_X trong main.c
+X_MAX_M = 1.0            # phạm vi thanh kéo vị trí trên PC: ±1 m (STM32 vẫn nhận tới ±POS_REF_MAX_M = 2 m)
+
+
+def build_set_x(x_m: float) -> bytes:
+    """Đặt vị trí xe cho vòng PID vị trí (STM32 xác nhận bằng trường x_ref trong khung 0x01)."""
+    return build_frame(CMD_SET_X, struct.pack("<f", float(x_m)))
+
+
+CMD_ZERO_X = 0x15        # payload rỗng: vị trí hiện tại thành mốc x = 0, x đặt = 0. PHẢI khớp CMD_TYPE_ZERO_X trong main.c
+
+
+def build_zero_x() -> bytes:
+    """Đặt mốc mới: STM32 lấy vị trí hiện tại làm x = 0 (xe giữ tại chỗ), trả khung 0x02 với x_zero_cnt + 1."""
+    return build_frame(CMD_ZERO_X, b"")
 
 
 def parse_beacon(data: bytes) -> dict:

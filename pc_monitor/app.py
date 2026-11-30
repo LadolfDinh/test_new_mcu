@@ -19,8 +19,9 @@ import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 
 from link import UdpLink
-from protocol import (CTRL_TS, FAULT_NAMES, MODE_NAMES, RESET_NAMES, RPM_REF_MAX, SP_MAX_DEG, build_get_params,
-                      build_set_bal, build_set_rpm, build_set_sp, decode_status)
+from protocol import (CTRL_TS, FAULT_NAMES, MODE_NAMES, RESET_NAMES, RPM_REF_MAX, SP_MAX_DEG, TELEM_DIV, X_MAX_M,
+                      build_get_params, build_set_bal, build_set_rpm, build_set_sp, build_set_x, build_zero_x,
+                      decode_status)
 from tuner import AutoTuner, metrics
 
 # ======================= CẤU HÌNH BIỂU ĐỒ =======================
@@ -38,7 +39,16 @@ PLOTS = [
         "title": "Góc nghiêng đã lọc (đưa vào PID)",
         "unit": "độ",
         "curves": [
+            {"key": "ang_ref", "name": "Góc đặt (thanh kéo góc + PID vị trí)", "color": "#ffd400", "z": 10},
             {"key": "angle", "name": "Góc nghiêng", "color": "#4cd964"},
+        ],
+    },
+    {
+        "title": "Vị trí xe (encoder, 0 = chỗ khởi động, dương = tiến)",
+        "unit": "m",
+        "curves": [
+            {"key": "x_ref", "name": "Vị trí đặt", "color": "#ffd400", "z": 10},
+            {"key": "x", "name": "Vị trí thực (encoder)", "color": "#3da5ff"},
         ],
     },
 ]
@@ -48,7 +58,12 @@ CMD_PERIOD_MS = 50       # gửi tốc độ đặt 20 lần/s (STM32 tự về 
 SP_STEP_DEG = 0.05       # bước thanh kéo góc nghiêng đặt (độ)
 SPRING_MS = 30           # lò xo: chu kỳ kéo về 0 (ms)
 SPRING_K = 0.85          # lò xo: mỗi chu kỳ còn 85 % -> từ 3° về 0° trong ~0.5 s, mượt, không giật
-CSV_FIELDS = ["pc_time", "tick", "t_s", "angle", "rpm_ref", "rpm1", "rpm2", "duty1", "duty2", "status"]
+X_STEP_M = 0.01          # bước thanh kéo vị trí đặt (m)
+CSV_FIELDS = ["pc_time", "tick", "t_s", "angle", "rpm_ref", "rpm1", "rpm2", "duty1", "duty2", "status",
+              "x", "v", "x_ref", "ang_ref",
+              # đủ bộ đầu vào θ, dθ/dt, v, x, Δω, v_cmd, a(t-1), a(t-2) cho bộ điều khiển học từ log
+              "gyro", "dw", "v_cmd", "a_prev1", "a_prev2"]
+V_CMD = 0.0              # tốc độ xe muốn chạy (m/s): STM32 chưa có lệnh này, xe chỉ đứng yên/giữ vị trí -> luôn 0
 
 
 class Ring:
@@ -89,7 +104,7 @@ class MainWindow(QtWidgets.QMainWindow):
         super().__init__()
         self.link = link
         self.setWindowTitle("Robot tự cân bằng - theo dõi thời gian thực")
-        self.resize(1200, 760)
+        self.resize(1320, 900)
 
         cap = int(HISTORY_S / CTRL_TS)
         keys = {c["key"] for p in PLOTS for c in p["curves"]}
@@ -99,6 +114,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.paused = False
         self.csv_file = None
         self.csv_writer = None
+        self._csv_prev: tuple[int, float, float | None] | None = None   # (tick, rpm_ref, a_prev1) của khung trước
         self._rate_n, self._rate_t, self.rate = 0, time.monotonic(), 0.0
 
         # ---- thanh điều khiển ----
@@ -133,6 +149,7 @@ class MainWindow(QtWidgets.QMainWindow):
             p = self.glw.addPlot(row=i, col=0, title=cfg["title"])
             p.showGrid(x=True, y=True, alpha=0.25)
             p.setLabel("left", cfg["unit"])
+            p.getAxis("left").enableAutoSIPrefix(False)      # giữ đúng đơn vị (không tự đổi m -> "m (x0.001)")
             p.setLabel("bottom", "thời gian (s, 0 = hiện tại)")
             p.addLegend(offset=(10, 10))
             p.enableAutoRange("y", True)
@@ -192,6 +209,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self._t_sp_change = 0.0
         self._pid_target: dict | None = None   # bộ PID gửi tay, chờ STM32 xác nhận
         self._t_pid_sent = self._t_pid_change = 0.0
+        self._x_target: float | None = None    # vị trí đặt vừa kéo, chờ STM32 xác nhận (trường x_ref của khung 0x01)
+        self._t_x_sent = self._t_x_change = 0.0
+        self._zero_pending = False              # đã bấm "Đặt mốc 0", chờ x_zero_cnt trong khung 0x02 đổi
+        self._zero_cnt0: int | None = None
+        self._t_zero_sent = self._t_zero_click = 0.0
         tabs = QtWidgets.QTabWidget()
         tabs.addTab(panel, "Tốc độ")
         tabs.addTab(self._build_pid_tab(), "PID góc")
@@ -205,6 +227,7 @@ class MainWindow(QtWidgets.QMainWindow):
         body.addWidget(self.glw, 1)
         body.addWidget(tabs)
         body.addWidget(self._build_sp_panel())
+        body.addWidget(self._build_x_panel())
         lay.addLayout(body, 1)
         self.setCentralWidget(central)
 
@@ -231,6 +254,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.csv_file = open(name, "w", newline="", encoding="utf-8")
             self.csv_writer = csv.writer(self.csv_file)
             self.csv_writer.writerow(CSV_FIELDS)
+            self._csv_prev = None
             self.btn_rec.setText("Dừng ghi")
             self.btn_rec.setToolTip(os.path.abspath(name))
         else:
@@ -288,6 +312,114 @@ class MainWindow(QtWidgets.QMainWindow):
         rng.setStyleSheet("color: gray; font-size: 11px;")
         gl.addWidget(rng)
         return self.grp_sp
+
+    # ---------------- vị trí đặt (vòng PID ngoài) ----------------
+    def _build_x_panel(self) -> QtWidgets.QGroupBox:
+        """Thanh kéo DỌC vị trí đặt x, cột ngoài cùng bên phải (lệnh 0x14). STM32 xác nhận bằng trường x_ref."""
+        self.grp_x = QtWidgets.QGroupBox("Vị trí đặt")
+        self.grp_x.setToolTip("Vị trí đặt cho PID vị trí (vòng ngoài). 0 = chỗ xe khởi động, dương = tiến.\n"
+                              f"Phím mũi tên: {X_STEP_M * 100:g} cm, PageUp/PageDown hoặc bấm vào rãnh: "
+                              f"{X_STEP_M * 1000:g} cm.")
+        self.grp_x.setFixedWidth(112)
+        gl = QtWidgets.QVBoxLayout(self.grp_x)
+        self.lbl_x = QtWidgets.QLabel("+0.00 m")
+        self.lbl_x.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.lbl_x.setStyleSheet("font-size: 16px; font-weight: bold;")
+        gl.addWidget(self.lbl_x)
+
+        def nudge(d: int):
+            return lambda _=False: self.sl_x.setValue(0 if d == 0 else self.sl_x.value() + d)
+        b_up = QtWidgets.QPushButton(f"+{X_STEP_M * 100:g} cm")
+        b_up.clicked.connect(nudge(+1))
+        gl.addWidget(b_up)
+        n = int(round(X_MAX_M / X_STEP_M))
+        self.sl_x = QtWidgets.QSlider(QtCore.Qt.Orientation.Vertical)
+        self.sl_x.setRange(-n, n)
+        self.sl_x.setValue(0)
+        self.sl_x.setSingleStep(1)                      # 1 cm
+        self.sl_x.setPageStep(10)                       # 10 cm
+        self.sl_x.setTickInterval(10)                   # vạch mỗi 10 cm
+        self.sl_x.setTickPosition(QtWidgets.QSlider.TickPosition.TicksBothSides)
+        self.sl_x.setMinimumHeight(300)
+        self.sl_x.valueChanged.connect(self._on_x_slider)
+        gl.addWidget(self.sl_x, 1, QtCore.Qt.AlignmentFlag.AlignHCenter)
+        b_dn = QtWidgets.QPushButton(f"-{X_STEP_M * 100:g} cm")
+        b_dn.clicked.connect(nudge(-1))
+        gl.addWidget(b_dn)
+        b0 = QtWidgets.QPushButton("Về 0")
+        b0.clicked.connect(nudge(0))
+        gl.addWidget(b0)
+        self.btn_zero_x = QtWidgets.QPushButton("Đặt mốc 0")
+        self.btn_zero_x.setToolTip("Lấy vị trí HIỆN TẠI của xe làm mốc mới x = 0 (lệnh 0x15).\n"
+                                   "Vị trí đặt cũng về 0 nên xe giữ nguyên tại chỗ.")
+        self.btn_zero_x.clicked.connect(self._on_zero_x)
+        gl.addWidget(self.btn_zero_x)
+        rng = QtWidgets.QLabel(f"±{X_MAX_M:g} m")
+        rng.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        rng.setStyleSheet("color: gray; font-size: 11px;")
+        gl.addWidget(rng)
+        return self.grp_x
+
+    def _x_value(self) -> float:
+        return round(self.sl_x.value() * X_STEP_M, 4)
+
+    def _on_x_slider(self, v: int) -> None:
+        self.lbl_x.setText(f"{v * X_STEP_M:+.2f} m")
+        self._x_target = self._x_value()
+        self._t_x_change = time.monotonic()
+        self._send_x()
+
+    def _send_x(self) -> None:
+        if self.link.esp_ip and self._x_target is not None:
+            self.link.send_to_stm32(build_set_x(self._x_target))
+            self._t_x_sent = time.monotonic()
+
+    def _on_zero_x(self) -> None:
+        p = self.link.params
+        self._zero_cnt0 = p["x_zero_cnt"] if p is not None else None
+        self._zero_pending = True
+        self._t_zero_click = time.monotonic()
+        self._x_target = None                 # bỏ vị trí đặt đang chờ: sau khi đặt mốc, x đặt trên STM32 = 0
+        self._set_x_silent(0.0)
+        self._send_zero()
+
+    def _send_zero(self) -> None:
+        if self.link.esp_ip:
+            self.link.send_to_stm32(build_zero_x())
+            self._t_zero_sent = time.monotonic()
+
+    def _set_x_silent(self, x: float) -> None:
+        """Đặt thanh kéo theo STM32 mà không gửi lệnh."""
+        self.sl_x.blockSignals(True)
+        self.sl_x.setValue(int(round(x / X_STEP_M)))
+        self.sl_x.blockSignals(False)
+        self.lbl_x.setText(f"{x:+.2f} m")
+
+    def _update_x_panel(self) -> None:
+        """Xác nhận / gửi lại vị trí đặt; thanh kéo luôn hiện x_ref thật trên STM32 (kể cả sau khi STM32 reset về 0)."""
+        self.grp_x.setEnabled(not self.tuner.active)          # đang tự chỉnh PID góc: giữ vị trí đặt cố định
+        now = time.monotonic()
+        if self._zero_pending and now - self._t_zero_sent > 0.3:
+            if now - self._t_zero_click < 2.0:                 # chưa có xác nhận (mất gói) -> gửi lại (đặt mốc lại = vô hại)
+                self._send_zero()
+            else:
+                self._zero_pending = False
+                self._tune_log("LỖI: STM32 không xác nhận đặt mốc x = 0 (mất kết nối?) - bấm lại")
+        if self.last is None:
+            return
+        xr = self.last["x_ref"]
+        if self._x_target is not None:
+            if abs(xr - self._x_target) <= 0.0005:
+                self._x_target = None                          # STM32 đã nhận
+            elif now - self._t_x_sent > 0.3:
+                if now - self._t_x_change < 2.0:               # chưa được xác nhận (mất gói) -> gửi lại
+                    self._send_x()
+                else:
+                    self._x_target = None
+                    self._tune_log("vị trí đặt chưa được STM32 xác nhận -> thanh kéo trả về giá trị trên STM32")
+        if self._x_target is None and not self.sl_x.isSliderDown() \
+                and int(round(xr / X_STEP_M)) != self.sl_x.value():
+            self._set_x_silent(xr)
 
     def _build_pid_tab(self) -> QtWidgets.QWidget:
         mono = "font-family: Consolas, monospace; font-size: 11px;"
@@ -384,6 +516,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self._sp_target = None                            # STM32 đã nhận góc vừa kéo
         if self._sp_target is None and not self.sl_sp.isSliderDown():
             self._set_sp_silent(p["bal_sp"])                  # thanh kéo luôn hiện góc đặt thật (kể cả sau khi STM32 reset về 0)
+        if self._zero_pending and (self._zero_cnt0 is None or p["x_zero_cnt"] != self._zero_cnt0):
+            self._zero_pending = False
+            self._tune_log("STM32 đã đặt mốc mới: x = 0 tại vị trí hiện tại của xe")
         self.tuner.on_params(p)
 
     def _on_tune_start(self) -> None:
@@ -497,6 +632,29 @@ class MainWindow(QtWidgets.QMainWindow):
         self.link.send_to_stm32(build_set_rpm(self.slider.value()))
         self.n_cmd_sent += 1
 
+    def _write_csv(self, batch: list[dict]) -> None:
+        """Ghi 1 dòng / khung trạng thái.
+
+        a = rpm_ref (lệnh ra của PID góc, sau kẹp RPM_REF_MAX). a_prev1, a_prev2 = a của 1 và 2 khung trước
+        (bước 2 ms của telemetry, không phải 1 ms của vòng điều khiển). Mất khung -> tick không liên tục
+        -> để trống, tránh ghép nhầm 2 thời điểm cách xa nhau.
+        """
+        now = time.time()
+        for f in batch:
+            p = self._csv_prev
+            if p is not None and f["tick"] == p[0] + TELEM_DIV:
+                a1, a2 = p[1], p[2]
+            else:
+                a1 = a2 = None
+            self._csv_prev = (f["tick"], f["rpm_ref"], a1)
+            self.csv_writer.writerow([f"{now:.3f}", f["tick"], f"{f['tick'] * CTRL_TS:.3f}",
+                                      f"{f['angle']:.4f}", f"{f['rpm_ref']:.3f}", f"{f['rpm1']:.3f}",
+                                      f"{f['rpm2']:.3f}", f"{f['duty1']:.2f}", f"{f['duty2']:.2f}",
+                                      f["status"], f"{f['x']:.4f}", f"{f['v']:.4f}",
+                                      f"{f['x_ref']:.4f}", f"{f['ang_ref']:.4f}",
+                                      f"{f['gyro']:.3f}", f"{f['rpm1'] - f['rpm2']:.3f}", f"{V_CMD:.3f}",
+                                      "" if a1 is None else f"{a1:.3f}", "" if a2 is None else f"{a2:.3f}"])
+
     # ---------------- vòng vẽ ----------------
     def _refresh(self) -> None:
         q = self.link.frames
@@ -526,12 +684,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     r.extend([f[k] for f in batch])
 
             if self.csv_writer:
-                now = time.time()
-                for f in batch:
-                    self.csv_writer.writerow([f"{now:.3f}", f["tick"], f"{f['tick'] * CTRL_TS:.3f}",
-                                              f"{f['angle']:.4f}", f"{f['rpm_ref']:.3f}", f"{f['rpm1']:.3f}",
-                                              f"{f['rpm2']:.3f}", f"{f['duty1']:.2f}", f"{f['duty2']:.2f}",
-                                              f["status"]])
+                self._write_csv(batch)
 
         if not self.paused and self.buf["t"].count:
             t = self.buf["t"].view()
@@ -548,6 +701,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _update_status(self, now: float) -> None:
         self._update_pid_panel()
+        self._update_x_panel()
         dt = now - self._rate_t
         if dt >= 1.0:
             self.rate = self._rate_n / dt
@@ -570,7 +724,8 @@ class MainWindow(QtWidgets.QMainWindow):
             txt += (f"\n{MODE_NAMES.get(s['mode'], '?')} | {'ĐANG CHẠY' if s['armed'] else 'dừng'} | "
                     f"lỗi: {FAULT_NAMES.get(s['fault'], '?')} | góc {self.last['angle']:+6.2f}° | "
                     f"đặt {self.last['rpm_ref']:+6.1f} | rpm1 {self.last['rpm1']:+6.1f} | "
-                    f"rpm2 {self.last['rpm2']:+6.1f} | duty {self.last['duty1']:+5.1f}% / {self.last['duty2']:+5.1f}%")
+                    f"rpm2 {self.last['rpm2']:+6.1f} | duty {self.last['duty1']:+5.1f}% / {self.last['duty2']:+5.1f}% | "
+                    f"x {self.last['x']:+6.3f} m (đặt {self.last['x_ref']:+6.3f}) | v {self.last['v']:+5.2f} m/s")
         self.lbl_status.setText(txt)
 
     def closeEvent(self, ev) -> None:

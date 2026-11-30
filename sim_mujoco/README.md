@@ -35,18 +35,73 @@ pip install mujoco matplotlib numpy pillow
 | `python sweep.py` | quét khối lượng × trọng tâm → `results/sweep.png` |
 | `python viewer.py` | xem 3D. Phím **P**/**O** đẩy xe tới/lui, **R** thả lại |
 | `python render_video.py` | xuất `results/so_sanh.mp4` (cần ffmpeg) |
+| `python fit_real.py [log.csv] --t0 5 --t1 75` | **khớp thông số vật lý** với log CSV xe thật (mặc định: `robot_*.csv` mới nhất) → `results/fit_<log>.json` |
+| `python fit_real.py --check results/fit_<log>.json --t0 0 --t1 1e9` | chạy lại bộ đã khớp trên cả log, in bảng so sánh, vẽ `results/fit_<log>_check_*.png` |
 
-## Giả định (chưa đo, sửa trong `params.py`)
-| Đại lượng | Giá trị |
-|---|---|
-| Thân xe (trừ bánh) | 0.8 kg, trọng tâm 12 cm trên trục bánh (quét 0.4–1.5 kg, 4–22 cm) |
-| Động cơ | R 12 Ω, Ke 0.0185 V·s/rad, L 0.3 mH, 1:45, hiệu suất 0.7, ma sát 0.04 N·m → không tải khoảng 103 rpm |
-| L298N | sụt áp 2 V, khi tắt xả qua diode → vùng chết khoảng 20 % ở 10 kHz |
-| MPU6050 | cao 8 cm trên trục, bias gyro 1.5 °/s, nhiễu và rung khi động cơ chạy |
+## Độ rơ hộp số, ma sát lăn, nhiễu (29/11)
+- **Độ rơ** `BACKLASH_DEG` (mặc định 1°, người dùng đo trên xe thật): mỗi bánh gồm 2 khớp. `wheel_x` là trục ra hộp số,
+  nơi có encoder, mômen động cơ, ma sát hộp số và quán tính rotor. `play_x` là bánh, xoay tự do trong khe ±0.5° và chỉ
+  nhận lực khi chạm đầu khe (giới hạn khớp, độ cứng `BACKLASH_TC`). Vì vậy encoder đo phía động cơ như trên xe thật.
+  **Luôn bật độ rơ** cho tới khi xử lý xong phần cơ khí. Đặt `BACKLASH_DEG = 0` sẽ ra đúng mô hình cũ.
+- **Ma sát lăn** `ROLL_FRICTION` (m, MuJoCo `condim 6`) giữ xe đứng yên khi nghiêng lệch góc cân bằng một chút.
+  Nó chỉ giải thích một phần hiện tượng "dính" trong log: việc xe dính lặp lại ở cùng vị trí thì chưa tái tạo được (xem dưới).
+- **Nhiễu**: MPU6050 (trắng + rung khi động cơ chạy `VIB_*`, bias gyro), lượng tử encoder, và nhiễu mômen mỗi bánh
+  `TORQUE_NOISE_NM` (lọc `TORQUE_NOISE_HZ`, 2 bánh độc lập: răng hộp số không đều, mặt sàn).
+- `fit_real.py` chạy code C thật với đúng lịch `x_ref` trong log, rồi so các đặc trưng không phụ thuộc pha
+  (dao động tự kích là hỗn loạn nên không so từng điểm được): tần số trọng tâm phổ gyro 1–10 Hz, độ lớn dao động
+  gyro / góc / rpm / duty, nhiễu gyro 25–250 Hz, chênh rpm 2 bánh, |duty| trung bình, sai số vị trí, góc đặt trung bình,
+  quỹ đạo x lọc 0.5 s và duty bắt đầu quay (vùng chết 60 % đo ở chế độ 1). Tối ưu bằng phương pháp cross-entropy,
+  chạy song song nhiều tiến trình.
 
-**Nên đo:** cho chạy chế độ 1 (`g_test_duty` 10, 20, … 90 %) và ghi lại rpm. Đường duty → rpm này là thứ quyết định mô hình động cơ có đúng hay không.
+## Thông số vật lý (khớp với log xe thật `robot_20261129_210551.csv`, cập nhật 30/11)
+Khớp bằng `fit_real.py` trên đoạn 5–75 s, kiểm tra trên cả log 154 s với 4 seed nhiễu khác nhau.
 
-## Kết quả với thông số hiện tại trong `main.c`
+**Số đo của người dùng (30/11, sai số khoảng 10 %):** cả xe nặng 720 g, trọng tâm cả xe cách trục bánh 2.5 cm.
+- Bánh có trọng tâm nằm đúng trên trục. Lấy mỗi bánh 35 g (giả định) thì thân xe nặng 0.65 kg, trọng tâm thân 2.77 cm.
+- Khi khớp, hai đại lượng này chỉ được chạy trong ±10 % quanh số đo (`MEAS_*` trong `fit_real.py`).
+
+| Đại lượng | Giá trị | Ghi chú |
+|---|---|---|
+| Thân xe (trừ bánh) | 0.648 kg, trọng tâm 2.74 cm trên trục, Iyy **0.00086** kg·m² | khối lượng và trọng tâm trùng số đo; Iyy là giá trị khớp |
+| Động cơ | R 12.9 Ω, **L 4.5 mH**, Ke 0.0185 V·s/rad, 1:45, ma sát hộp số 0.040 N·m | L lớn → dòng gần liên tục, L298N xả nhanh → vùng chết 59.5 % (đo: 60 %) |
+| Rotor quy về trục bánh | 1.2e-3 kg·m² mỗi bánh | khớp; lớn hơn cả quán tính thân xe |
+| Nguồn | 12.0 V | |
+| Độ rơ hộp số | 1° tại trục ra | người dùng đo, giữ cố định khi khớp |
+| Mặt sàn | ma sát lăn 1.7 mm, khe gạch 30 cm (bề rộng giả định 4 mm) | |
+| Nhiễu | mômen 0.026 N·m/bánh, rung gyro 9.7 °/s, rung gia tốc 0.007 g | |
+| MPU6050 | lệch lắp −0.43° | |
+
+| Đặc trưng (cả log) | Xe thật | Mô phỏng |
+|---|---|---|
+| Tần số dao động tự kích (gyro 1–10 Hz) | 3.95 Hz | 3.57 Hz |
+| Độ lớn dao động gyro / góc − góc đặt | 19.4 °/s / 0.84° | 16.2 °/s / 0.68° |
+| Nhiễu gyro 25–250 Hz | 3.18 | 3.13 |
+| Dao động rpm / duty trung bình (trị tuyệt đối) | 9.3 / 6.1 % | 6.7 / 8.5 % |
+| Sai số vị trí trung bình | 12.2 cm | 10.2 cm |
+
+**Quán tính thân xe.** Xe thật nhẹ hơn giả định cũ (0.65 kg thay vì 1.2 kg), nên mômen trọng lực m·g·h chỉ còn khoảng
+một nửa. Với Iyy cũ (0.0015), tần số dao động trong mô phỏng tụt còn 3.0 Hz. Để trở lại khoảng 3.6 Hz cần Iyy nhỏ,
+tức bán kính quán tính khoảng 3.6 cm: khối lượng dồn gần trục bánh, hợp với trọng tâm thấp 2.5 cm. Với Iyy dưới 0.0008,
+mô phỏng ngã ngay lúc khởi động, nên tần số mô phỏng dừng ở khoảng 3.6 Hz trong khi xe thật là 3.95 Hz.
+
+**Khởi động (đã sửa firmware 30/11).** Trước đây `Auto_Arm_Poll` khởi tạo `t_ok = 0`, nên lúc bật nguồn bỏ qua
+thời gian giữ thẳng 0.5 s (`AUTO_ARM_HOLD_MS`). Động cơ chạy ngay ms đầu tiên sau hiệu chuẩn, đúng lúc Kalman vừa khởi tạo
+với K0 = 0.5, tức đang tin gia tốc kế mạnh. Cú giật đầu tiên làm góc ước lượng sai hơn 10°, và mô phỏng ngã khoảng
+1/3 đến 3/4 số lần khi thả xe lệch 0–3°.
+- Bây giờ lần gọi đầu đặt `t_ok = now`, nên động cơ chạy ở 1.75 s thay vì 1.25 s. Lúc đó K0 = 0.007.
+- Kết quả: 0/32 lần ngã khi thả xe lệch 0–3° với 8 seed.
+- `fit_real.py` vẫn thả xe đúng ở góc mà MPU đọc 0°, vì log thật bắt đầu khi xe đã đứng.
+
+**Chưa tái tạo được:** xe thật "dính" nhiều giây ở các vị trí cố định (x ≈ −0.34, −0.16, +0.05, +0.21 m) rồi bật đi.
+Mô hình khe gạch mép cứng không làm được việc này, vì vòng PI đẩy bánh qua mép. Các vị trí dính không cách nhau 30 cm,
+còn +0.05 và −0.156 cách nhau đúng một chu vi bánh (0.207 m) → nghi có điểm nặng trong hộp số mỗi vòng bánh.
+
+**Nên đo thêm:**
+- Quán tính thân xe bằng con lắc vật lý: treo cả xe lỏng trên một chốt cách trọng tâm d, đo chu kỳ T của dao động nhỏ.
+  Khi đó I_trọng tâm = m·g·d·T²/(4π²) − m·d².
+- Quay tay từng bánh thật chậm xem có chỗ nặng lặp lại mỗi vòng không.
+
+## Kết quả cũ (25/11, thông số đoán trước khi khớp – chỉ để tham khảo)
 - **PID động cơ (chế độ 2, bánh nhấc):** lên 90 % sau 16–26 ms, vọt lố 24–35 %, ổn định ±5 % sau 0.18–0.26 s.
   Vọt lố vì feedforward 0.99 %/rpm giả định duty tỉ lệ thuận với tốc độ, trong khi mô hình có vùng chết (40 rpm chỉ cần 27 % duty).
   Đặt 0 rpm thì khâu I giữ khoảng 15 % duty mà bánh vẫn đứng yên.
