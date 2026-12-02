@@ -61,6 +61,9 @@ cd sim_mujoco && PYTHONIOENCODING=utf-8 ../.venv/Scripts/python -m nn.check_nn_a
 Mạng nơ-ron (`sim_mujoco/nn/`, spec `specs/nn-balance-policy/`): thư viện ở `.venv` trong repo (không cài global); pipeline
 collect_teacher → train_bc → train_ppo → export_c → check_c_parity → evaluate → `export_c --promote` (chỉ khi người dùng đồng ý)
 → check_nn_all; chi tiết trong `sim_mujoco/README.md`. Không sửa tay `Core/Inc/nn_policy_weights.h` (sinh bởi `export_c.py`).
+**Mỗi lần train phải giữ phiên bản trước + ghi chú** (người dùng yêu cầu 02/12): `train_ppo`/`train_bc` bắt buộc `--note`, tự lưu vào
+`nn/models/archive/<run>/` và `nn/models/HISTORY.md` (git theo dõi; `runs/` bị gitignore). Đổi thưởng/dải ngẫu nhiên → tạo file
+`nn/config/env_<tag>.json` mới, không sửa đè `env_default.json`. Sau evaluate/thử xe, ghi kết quả vào mục của phiên bản đó trong HISTORY.md.
 Console Windows của máy này không phải UTF-8: chạy script in tiếng Việt với `PYTHONIOENCODING=utf-8`.
 
 ## Vấn đề đang mở
@@ -70,6 +73,10 @@ Console Windows của máy này không phải UTF-8: chạy script in tiếng Vi
   train tiếp theo phương án (c): tăng hệ số thưởng x (đã thử 01/12: S3 chỉ tốt hơn chút, chưa thay mô hình). **`BOOT_TEST_NN 1U`
   (01/12, người dùng yêu cầu): bật nguồn là chạy NN**; về PID: `g_test_mode` = 3 trong Watch hoặc `BOOT_TEST_NN 0U` (bắt buộc
   khi nạp lại header giữ chỗ – có `#error`). PID không đổi (`check_pid_regression`).
+  **(02/12) Xe thật: chạy 1 chiều mượt, giữ vị trí thì rung.** Chưa có log NN thật (log 01/12 đều là chế độ 3). Chẩn đoán mô phỏng:
+  NN đổi chiều duty ~45 lần/s, mỗi lần nhảy ±60 % PWM do bù vùng chết `MOTOR*_DEADZONE_PCT`; nếu vùng chết thật < 60 % (mô phỏng
+  `MOTOR_L` ×0.5 → 44 %) răng chạy qua khe 13 lần/s, rung ~7 Hz; log PID thật khớp độ rơ ~1.5° hơn 1°. Thưởng cũ gần như không
+  phạt rung. Đang train `env_vib.json` (phạt osc/gap/flip, vùng chịu đựng ±1.5°/±10 cm, ngẫu nhiên độ rơ 1–2°, vùng chết 44–61 %).
 - (29/11) **Hộp số 2 bánh có độ rơ ~1°** (động cơ quay ~1° ở trục ra thì bánh mới nhận lực). Mô phỏng phải luôn bật
   `BACKLASH_DEG` trong `sim_mujoco/params.py` cho tới khi người dùng báo đã xử lý xong (hoặc không xử lý được).
   Thông số vật lý trong `params.py` được khớp với log thật bằng `sim_mujoco/fit_real.py`. Xe đã cân (30/11): 720 g, trọng tâm
