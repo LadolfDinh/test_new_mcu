@@ -146,7 +146,7 @@ khi nó đã tốt hơn hoặc bằng PID trong mô phỏng.
 7.1 The Evaluator shall chạy bộ kịch bản Contract C7 (S1–S5) cho NN (`TEST_NN`, MLP C) và PID (`TEST_BALANCE`) với cùng seed.
 7.2 The Evaluator shall ghi `report.json` và hình PNG gồm: tỉ lệ ngã, độ lệch chuẩn góc, gyro rms 1–10 Hz, sai số x RMS,
     |duty| trung bình, % duty bão hoà, Δω rms, cho từng kịch bản và từng bộ điều khiển.
-7.3 The Evaluator shall coi là đạt khi: S1 0 lần ngã; S2 không ngã và |x| < 0.10 m sau 5 s; S3 |x − x_ref| < 0.05 m sau 6 s;
+7.3 The Evaluator shall coi là đạt khi: S1 0 lần ngã; S2 không ngã và |x| < 0.10 m sau 5 s; S3 lệch **trung bình** |TB(x − x_ref)| < 0.05 m và |x − x_ref| < 0.10 m sau 6 s (người dùng 02/12: xe dao động ±10 cm / ±1.5° quanh điểm đặt để tránh rung là được phép, không phải sai số; kịch bản S3 dài 15 s);
     S4 |v̄ − v_cmd| ≤ 0.03 m/s trong 1–4 s; S5 tỉ lệ ngã ≤ 5 % và ≤ tỉ lệ ngã của PID; gyro rms 1–10 Hz ở S1 ≤ của PID.
 7.4 If một tiêu chí 7.3 không đạt, the Evaluator shall thoát mã ≠ 0 và liệt kê tiêu chí trượt.
 

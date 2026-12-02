@@ -1,7 +1,7 @@
 {
   "feature_name": "nn-balance-policy",
   "created_at": "2026-11-30T17:23:32+07:00",
-  "updated_at": "2026-12-01T00:00:42+07:00",
+  "updated_at": "2026-12-02T15:00:00+07:00",
   "language": "vi",
   "status": "in_progress",
   "phase": "ready",
@@ -42,7 +42,8 @@
       "steady_state_offset": "R7-01 phat hien -> dung va hoi nguoi dung, khong tu doi kien truc",
       "nn_div": "5 (spike R4-00)",
       "push_disturbance": "train +-[0.3,1.5] N x [0.05,0.2] s; S2 1.5 N x 0.1 s (Validation 2)",
-      "sim_throughput_target": ">= 5 sim-s/s (Validation 2)"
+      "sim_throughput_target": ">= 5 sim-s/s (Validation 2)",
+      "s3_mean_error": "02/12: sai so 5 cm giu nguyen nhung tinh tren vi tri trung binh (t >= 9 s); dao dong +-10 cm quanh diem dat va +-1.5 do la duoc phep de tranh rung do ro hop so, khong phat trong thuong"
     },
     "in_scope": [
       "Che do firmware TEST_NN (4) trong main.c: vector quan sat 8 phan tu chuan hoa, suy luan MLP 8-32-32-1 tanh bang C, duty chung + PI lech huong, chu ky NN_DIV",

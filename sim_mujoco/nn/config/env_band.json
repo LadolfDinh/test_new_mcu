@@ -1,0 +1,77 @@
+{
+  "episode_s": 15.0,
+  "nominal": false,
+  "disturb": true,
+  "arm_timeout_s": 5.0,
+  "reward": {
+    "alive": 1.0,
+    "theta": 1.0,
+    "omega": 0.05,
+    "x": 0.5,
+    "v": 0.1,
+    "u": 0.05,
+    "du": 2.0,
+    "dw": 0.05,
+    "r_fall": -100.0,
+    "r_min": 0.0,
+    "theta_tol_deg": 1.5,
+    "x_tol_m": 0.1,
+    "tol_scale": 0.0,
+    "flip": 0.0,
+    "osc": 0.3,
+    "gap": 0.5,
+    "x_sat_m": 0.3,
+    "xm": 0.3,
+    "xm_tau_s": 1.0,
+    "xm_sc_m": 0.05,
+    "vm": 0.2,
+    "vm_tau_s": 1.0,
+    "vm_sc_mps": 0.05
+  },
+  "disturbance": {
+    "push_rate_hz": 0.2,
+    "push_force_n": [
+      0.3,
+      1.5
+    ],
+    "push_dur_s": [
+      0.05,
+      0.2
+    ],
+    "xref_p": 0.5,
+    "xref_t_s": [
+      2.0,
+      8.0
+    ],
+    "xref_dx_m": 0.3,
+    "xref_abs_max_m": 1.5,
+    "vcmd_p": 0.3,
+    "vcmd_v_mps": 0.2,
+    "vcmd_t_s": [
+      2.0,
+      8.0
+    ],
+    "vcmd_dur_s": [
+      2.0,
+      5.0
+    ]
+  },
+  "note": "02/12/2026 lan train SAU env_vib. Yeu cau nguoi dung: sai so x 5 cm giu nguyen nhung tinh tren vi tri TRUNG BINH; xe dao dong +-10 cm / +-1.5 do quanh diem dat la duoc phep (de tranh rung) -> KHONG phat trong vung do (tol_scale 0). Lech trung binh (EMA 1 s) phat bao hoa xm 0.3 (doc nhat quanh 5 cm), toc do trung binh vm 0.2 (S4). x ngoai +-10 cm phat bi chan 0.5 * d/(d + 0.3) de khong cham san r_min khi o xa. v tuc thoi 0.5 -> 0.1 (khong phat dao dong cham). Bo flip (bi nhieu tham do chi phoi), gap 1.0 -> 0.5. Ngau nhien giu nhu env_vib. Tong phat lon nhat < 1 de khong cham san r_min (env_vib: tre 1 m o S4 -> r = 0 suot, het tin hieu hoc).",
+  "randomization": {
+    "BACKLASH_DEG": [
+      "abs",
+      1.0,
+      2.0
+    ],
+    "MOTOR_L": [
+      "scale",
+      0.5,
+      1.2
+    ],
+    "VIB_GYRO_NOISE_DPS": [
+      "scale",
+      0.7,
+      2.0
+    ]
+  }
+}

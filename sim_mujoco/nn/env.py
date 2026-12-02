@@ -121,7 +121,12 @@ class BalanceEnv(gym.Env):
               'theta_tol_deg': 0.0, 'x_tol_m': 0.0, 'tol_scale': 1.0,   # vung chiu dung: phat x tol_scale
               'flip': 0.0,    # moi lan duty doi chieu (nhay +-60 % PWM qua bu vung chet)
               'osc': 0.0,     # (toc do nghieng loc thong cao OSC_HP_HZ / OSC_SC_DPS)^2
-              'gap': 0.0}     # moi lan rang hop so chay qua khe ho sang mep kia (thong tin chi mo phong co)
+              'gap': 0.0,     # moi lan rang hop so chay qua khe ho sang mep kia (thong tin chi mo phong co)
+              # 02/12 (nguoi dung): xe dao dong +-10 cm / +-1.5 do quanh diem dat la DUOC PHEP (de tranh rung), khong
+              # phai sai so; sai so = lech TRUNG BINH (loc EMA). x_sat_m > 0: phat x ngoai vung chiu dung bi chan tren.
+              'x_sat_m': 0.0,
+              'xm': 0.0, 'xm_tau_s': 1.0, 'xm_sc_m': 0.05,       # lech x trung binh: xm * (1 - exp(-(x_tb / sc)^2))
+              'vm': 0.0, 'vm_tau_s': 1.0, 'vm_sc_mps': 0.05}     # lech toc do trung binh so voi v_cmd
         rw.update(self.cfg.reward)
         self.rw = rw
         self.duty_max = float(fc['DUTY_MAX_PCT'])
@@ -129,6 +134,8 @@ class BalanceEnv(gym.Env):
         self.rand_table.update({k: tuple(v) for k, v in self.cfg.randomization.items()})
         rc = 1.0 / (2.0 * np.pi * OSC_HP_HZ)
         self._hp_a = rc / (rc + self.dt_nn)
+        self._kxm = min(1.0, self.dt_nn / rw['xm_tau_s'])
+        self._kvm = min(1.0, self.dt_nn / rw['vm_tau_s'])
         self.sim: FwSim | None = None
         self.u_prev = 0.0
         self.params: dict[str, float] = {}
@@ -169,6 +176,7 @@ class BalanceEnv(gym.Env):
         self.u_prev = 0.0
         self._sign = 0                     # chieu duty thuc gan nhat (0 = chua co)
         self._om_prev = self._om_hp = 0.0
+        self._ex_m = self._ev_m = 0.0      # EMA lech x / lech toc do (thuong xm, vm)
         self._gap_half = np.radians(float(s.P.get('BACKLASH_DEG', 0.0)) / 2.0)
         self._gap_side = [0] * len(s.jpq)
         if self.mode == 'nn':
@@ -237,15 +245,24 @@ class BalanceEnv(gym.Env):
         v, dw = fw.get('g_v_mps'), fw.get('g_rpm1') - fw.get('g_rpm2')
         v_eff = float(obs[5]) * 0.5
         R = self.rw
-        r = (R['alive'] - R['theta'] * _tol_sq(th / 10.0, R['theta_tol_deg'] / 10.0, R['tol_scale'])
-             - R['omega'] * (om / 200.0) ** 2
-             - R['x'] * _tol_sq(float(np.clip(x - xr, -1.0, 1.0)), R['x_tol_m'], R['tol_scale'])
-             - R['v'] * ((v - v_eff) / 0.5) ** 2
-             - R['u'] * u ** 2 - R['du'] * (u - self.u_prev) ** 2 - R['dw'] * (dw / 50.0) ** 2)
+        ex = float(np.clip(x - xr, -1.0, 1.0))
         flip, gap = self._vib_events(u)
         self._om_hp = self._hp_a * (self._om_hp + om - self._om_prev)
         self._om_prev = om
-        r -= R['flip'] * flip + R['osc'] * (self._om_hp / OSC_SC_DPS) ** 2 + R['gap'] * gap
+        self._ex_m += (ex - self._ex_m) * self._kxm
+        self._ev_m += ((v - v_eff) - self._ev_m) * self._kvm
+        if R['x_sat_m'] > 0:     # ngoai vung chiu dung: d / (d + c) <= 1 -> o xa van con do doc, it cham san r_min
+            d = max(abs(ex) - R['x_tol_m'], 0.0)
+            px = R['tol_scale'] * min(ex * ex, R['x_tol_m'] ** 2) + d / (d + R['x_sat_m'])
+        else:
+            px = _tol_sq(ex, R['x_tol_m'], R['tol_scale'])
+        pen = {'theta': R['theta'] * _tol_sq(th / 10.0, R['theta_tol_deg'] / 10.0, R['tol_scale']),
+               'omega': R['omega'] * (om / 200.0) ** 2, 'x': R['x'] * px, 'v': R['v'] * ((v - v_eff) / 0.5) ** 2,
+               'u': R['u'] * u ** 2, 'du': R['du'] * (u - self.u_prev) ** 2, 'dw': R['dw'] * (dw / 50.0) ** 2,
+               'flip': R['flip'] * flip, 'osc': R['osc'] * (self._om_hp / OSC_SC_DPS) ** 2, 'gap': R['gap'] * gap,
+               'xm': R['xm'] * (1.0 - np.exp(-(self._ex_m / R['xm_sc_m']) ** 2)),
+               'vm': R['vm'] * (1.0 - np.exp(-(self._ev_m / R['vm_sc_mps']) ** 2))}
+        r = R['alive'] - sum(pen.values())
         self.u_prev = u
         armed = fw.get('g_armed', U8) == 1
         # chan duoi thuong moi buoc (r_min = 0): phat lon (vd x xa) ma lam thuong am thi nga som lai 'loi' hon dung lau
@@ -255,7 +272,7 @@ class BalanceEnv(gym.Env):
             r += R['r_fall']
         truncated = (not terminated) and s.t_rel >= self.cfg.episode_s - 1e-9
         info.update(theta_true_deg=th, x_err_m=x - xr, v_mps=v, dw_rpm=dw, u=u, fault=int(fw.get('g_fault', U8)),
-                    t=s.t_rel, flip=flip, gap=gap, om_hp_dps=self._om_hp)
+                    t=s.t_rel, flip=flip, gap=gap, om_hp_dps=self._om_hp, x_err_mean_m=self._ex_m, pen=pen)
         return obs, float(r), bool(terminated), bool(truncated), info
 
     def _vib_events(self, u: float) -> tuple[int, int]:

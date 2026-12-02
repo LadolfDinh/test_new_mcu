@@ -25,7 +25,7 @@ SCENARIOS: dict[str, dict[str, Any]] = {
     'S1': {'desc': 'dung yen', 'theta0': [-3.0, 0.0, 3.0], 'seeds': list(range(8)), 'T': 30.0},
     'S2': {'desc': 'day 1.5 N x 0.1 s tai 5 s va 15 s', 'theta0': [0.0], 'seeds': list(range(8)), 'T': 25.0,
            'push': [(5.0, 5.1, 1.5), (15.0, 15.1, -1.5)]},
-    'S3': {'desc': 'buoc x_ref 0 -> 0.3 m tai 3 s', 'theta0': [0.0], 'seeds': list(range(8)), 'T': 12.0,
+    'S3': {'desc': 'buoc x_ref 0 -> 0.3 m tai 3 s', 'theta0': [0.0], 'seeds': list(range(8)), 'T': 15.0,
            'events': [('xref', 3.0, 0.3)]},
     'S4': {'desc': 'v_cmd 0.15 m/s trong 3-7 s', 'theta0': [0.0], 'seeds': list(range(8)), 'T': 15.0,
            'events': [('vcmd', 3.0, 7.0, 0.15)]},
@@ -33,7 +33,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
            'T': 20.0, 'random': True},
 }
 QUICK = {'S1': {'theta0': [0.0], 'seeds': [0, 1, 2]}, 'S3': {'seeds': [0, 1]}}
-THRESH = {'S2_x_m': 0.10, 'S3_x_m': 0.05, 'S4_v': 0.15, 'S4_tol': 0.03, 'S5_fall': 0.05}
+# S3 (nguoi dung 02/12): sai so = lech TRUNG BINH t >= 9 s < 5 cm; xe dao dong quanh diem dat trong +-10 cm la duoc phep
+THRESH = {'S2_x_m': 0.10, 'S3_x_m': 0.05, 'S3_band_m': 0.10, 'S4_v': 0.15, 'S4_tol': 0.03, 'S5_fall': 0.05}
 LOG_KEYS = ('t', 'angle_true', 'x_fw', 'x_ref', 'duty1')
 
 
@@ -128,8 +129,9 @@ def case_metrics(name: str, L: dict[str, np.ndarray], armed_ok: bool) -> dict[st
         if name == 'S3':
             w = t >= 9.0
             m.update(x_err_max_after_9=float(np.max(np.abs(e[w]))) if w.any() else None,
-                     x_err_mean_9_12=float(np.mean(e[w])) if w.any() else None,
-                     x_err_std_9_12=float(np.std(e[w])) if w.any() else None)
+                     x_err_mean_after_9=float(np.mean(e[w])) if w.any() else None,
+                     x_err_absmean_after_9=float(abs(np.mean(e[w]))) if w.any() else None,
+                     x_err_std_after_9=float(np.std(e[w])) if w.any() else None)
         if name == 'S4':
             w = (t >= 4.0) & (t <= 7.0)
             m.update(v_mean_4_7=float(np.mean(L['v_fw'][w])) if w.any() else None)
@@ -143,7 +145,7 @@ def aggregate(runs: list[dict[str, Any]]) -> dict[str, Any]:
         v = [r[k] for r in runs if r.get(k) is not None]
         if v:
             out[k] = float(np.mean(v))
-    for k in ('x_at_10', 'x_at_20', 'x_err_max_after_9'):
+    for k in ('x_at_10', 'x_at_20', 'x_err_max_after_9', 'x_err_absmean_after_9'):
         v = [r.get(k) for r in runs]
         if any(x is not None for x in v):
             out[k + '_max'] = float('inf') if any(x is None for x in v) else float(max(v))
@@ -167,8 +169,9 @@ def criteria(agg: dict[str, dict[str, Any]], runs: list[dict[str, Any]]) -> list
         add('S2', n['falls'] == 0 and xm < THRESH['S2_x_m'], round(xm, 4), f"0 nga, |x| < {THRESH['S2_x_m']} m tai 10/20 s")
     if 'S3' in agg:
         n = agg['S3']['nn']
-        xm = n.get('x_err_max_after_9_max', float('inf'))
-        add('S3', n['falls'] == 0 and xm < THRESH['S3_x_m'], round(xm, 4), f"|x - x_ref| < {THRESH['S3_x_m']} m khi t >= 9 s")
+        xa, xm = n.get('x_err_absmean_after_9_max', float('inf')), n.get('x_err_max_after_9_max', float('inf'))
+        add('S3', n['falls'] == 0 and xa < THRESH['S3_x_m'] and xm < THRESH['S3_band_m'], [round(xa, 4), round(xm, 4)],
+            f"|TB(x - x_ref)| < {THRESH['S3_x_m']} m va |x - x_ref| < {THRESH['S3_band_m']} m khi t >= 9 s")
     if 'S4' in agg:
         n = agg['S4']['nn']
         v = n.get('v_mean_4_7', float('nan'))
@@ -182,12 +185,12 @@ def criteria(agg: dict[str, dict[str, Any]], runs: list[dict[str, Any]]) -> list
 
 
 def static_offset(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Red team #1: S3 truot ma sai so x dung yen (std 9-12 s < 1 cm, |TB| > 5 cm) -> phai hoi nguoi dung."""
-    r3 = [r for r in runs if r['scenario'] == 'S3' and r['col'] == 'nn' and r.get('x_err_std_9_12') is not None]
+    """Red team #1: S3 truot ma sai so x dung yen (std t >= 9 s < 1 cm, |TB| > 5 cm) -> phai hoi nguoi dung."""
+    r3 = [r for r in runs if r['scenario'] == 'S3' and r['col'] == 'nn' and r.get('x_err_std_after_9') is not None]
     if not r3:
         return None
-    std = float(np.mean([r['x_err_std_9_12'] for r in r3]))
-    mean = float(np.mean([r['x_err_mean_9_12'] for r in r3]))
+    std = float(np.mean([r['x_err_std_after_9'] for r in r3]))
+    mean = float(np.mean([r['x_err_mean_after_9'] for r in r3]))
     return {'std_m': std, 'mean_m': mean, 'detected': std < 0.01 and abs(mean) > 0.05}
 
 
