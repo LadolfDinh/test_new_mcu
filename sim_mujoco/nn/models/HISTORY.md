@@ -17,3 +17,15 @@
 - Ghi chu: Bo sung 02/12 (train 01/12). Phuong an (c): tinh chinh tu ppo_20261130_222921, thuong x 1 -> 5, r_min = 0. Model id 96d6f906. KHONG promote.
 - eval_20261201_032440: S3 TRUOT 0.214 m (chi tot hon chut), S4 TRUOT, S5 nga 0.14; S1_osc 4.5.
 - Ban luu: `sim_mujoco/nn/models/archive/ppo_20261201_020450`
+
+## ppo_20261202_143429 (2026-12-02T15:10:13+07:00)
+
+- Ghi chu: Chong rung khi giu vi tri (xe that 02/12: chay 1 chieu muot, dung yen rung). Tinh chinh tu ppo_20261130_222921 (dang nap tren xe) voi env_vib.json: vung chiu dung goc +-1.5 do / x +-10 cm (phat x0.2), phat osc/gap/flip, do ro 1-2 do, vung chet dong co 44-61 %, rung gyro x0.7-2.
+- goc: sim_mujoco/nn/models/archive/ppo_20261130_222921/best_policy.pt; env: sim_mujoco/nn/config/env_vib.json; thuong: {"alive": 1.0, "theta": 1.0, "omega": 0.05, "x": 5.0, "v": 0.5, "u": 0.05, "du": 2.0, "dw": 0.05, "r_fall": -100.0, "r_min": 0.0, "theta_tol_deg": 1.5, "x_tol_m": 0.1, "tol_scale": 0.2, "flip": 0.1, "osc": 0.3, "gap": 1.0}; best step 0: nga 0.0625, return 1936.9711216431738
+- Ban luu: `sim_mujoco/nn/models/archive/ppo_20261202_143429`
+- KET QUA: THAT BAI - mo actor (buoc 200k) la nga tang 6 -> 25-50 % (env_vib, 16 episode), cuoi 44 %; best = buoc 0 (= mo hinh
+  goc, khong co gi moi de nap). Nguyen nhan: nhieu tham do sigma 0.05 lam duty doi dau ngau nhien (+-60 % PWM) -> phat osc x5.4,
+  gap x3.4 o thong so chuan, mang ne bang cach tranh u ~ 0; them nua x = 5 + r_min = 0 lam thuong cham san khi tre xa.
+  Rut kinh nghiem cho env_band: sigma 0.018, bo flip, phat co tran.
+- final_policy (eval_20261202_151045, S3 tieu chi moi): S1 0/24 nga nhung x RMS 0.48 m (TROI khoi diem dat), gyro 7.9 do/s (goc 4.6);
+  S2/S3/S4 TRUOT (S3 lech TB 0.65 m, S4 v ~ 0), S5 nga 0.42. Mang hoc cach troi 1 chieu cho rang ty 1 phia -> KHONG nap.
