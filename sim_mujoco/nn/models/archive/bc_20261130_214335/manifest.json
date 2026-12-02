@@ -1,0 +1,203 @@
+{
+  "run_id": "bc_20261130_214335",
+  "kind": "bc",
+  "created_at": "2026-11-30T21:46:09+07:00",
+  "git_commit": "7adac58f1e7d9d17e1889ef9fca43efc2b2b34c8",
+  "git_dirty": true,
+  "sha256": {
+    "main_c": "617f9dd4ff76837eed42e0a986c1dedfac9876ed966f799ceaceb51298919481",
+    "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+    "nn_header": "26088a16d8996648d8062243575a968da4551ecc52bcc05e8ab3a1766fb6285b"
+  },
+  "main_c": "testNewBrain/Core/Src/main.c",
+  "seed": 0,
+  "versions": {
+    "python": "3.12.10",
+    "torch": "2.15.0+cpu",
+    "stable-baselines3": "2.9.2",
+    "gymnasium": "1.4.0",
+    "mujoco": "4.0.1",
+    "numpy": "2.5.5"
+  },
+  "nn_div": 5,
+  "nn_obs_ver": 1,
+  "config": {
+    "data": "nn/runs/teacher_20261130_204218/teacher.npz",
+    "epochs": 25,
+    "lr": 0.001,
+    "batch": 1024,
+    "seed": 0,
+    "hist_noise": 0.1,
+    "jobs": 6,
+    "no_closed_loop": false
+  },
+  "result": {
+    "r2_val": 0.9446310044317596,
+    "mse_val": 0.002170420717447996,
+    "var_val": 0.03919920697808266,
+    "n_train": 551583,
+    "n_val": 64679,
+    "n_val_episodes": 20,
+    "hist_noise": 0.1,
+    "train_s": 73.62120485305786,
+    "data": "sim_mujoco/nn/runs/teacher_20261130_204218/teacher.npz",
+    "data_sha256": "2364a56fb887f8b4ebe04fb7bd5b338bf42ee8ca2c657238a0696defbf6b53f7"
+  },
+  "teacher_run": "teacher_20261130_204218",
+  "randomization": {
+    "BODY_MASS": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "COM_HEIGHT": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "BODY_IYY": [
+      "scale",
+      0.9,
+      1.3
+    ],
+    "MOTOR_R": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "MOTOR_L": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "MOTOR_KE": [
+      "scale",
+      0.95,
+      1.05
+    ],
+    "GEAR_FRICTION": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "ROTOR_INERTIA_OUT": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "WHEEL_TORQUE_SCALE_L": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "WHEEL_TORQUE_SCALE_R": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "V_BATT": [
+      "abs",
+      11.4,
+      12.6
+    ],
+    "BACKLASH_DEG": [
+      "abs",
+      0.8,
+      1.5
+    ],
+    "ROLL_FRICTION": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "TORQUE_NOISE_NM": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "VIB_GYRO_NOISE_DPS": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "VIB_ACC_NOISE_G": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "GYRO_BIAS_DPS": [
+      "abs",
+      -3.0,
+      3.0
+    ],
+    "MOUNT_ERR_DEG": [
+      "offset",
+      -1.0,
+      1.0
+    ],
+    "SEAM_OFFSET_M": [
+      "abs",
+      0.0,
+      0.3
+    ],
+    "ISR_DELAY_STEPS": [
+      "choice",
+      [
+        1,
+        2
+      ]
+    ],
+    "theta0_deg": [
+      "abs",
+      -3.0,
+      3.0
+    ]
+  },
+  "teacher_config": {
+    "episode_s": 20.0,
+    "nominal": false,
+    "disturb": true,
+    "arm_timeout_s": 5.0,
+    "reward": {
+      "alive": 1.0,
+      "theta": 1.0,
+      "omega": 0.05,
+      "x": 1.0,
+      "v": 0.5,
+      "u": 0.05,
+      "du": 2.0,
+      "dw": 0.05,
+      "r_fall": -100.0
+    },
+    "disturbance": {
+      "push_rate_hz": 0.2,
+      "push_force_n": [
+        0.3,
+        1.5
+      ],
+      "push_dur_s": [
+        0.05,
+        0.2
+      ],
+      "xref_p": 0.5,
+      "xref_t_s": [
+        2.0,
+        8.0
+      ],
+      "xref_dx_m": 0.3,
+      "xref_abs_max_m": 1.5,
+      "vcmd_p": 0.3,
+      "vcmd_v_mps": 0.2,
+      "vcmd_t_s": [
+        2.0,
+        8.0
+      ],
+      "vcmd_dur_s": [
+        2.0,
+        5.0
+      ]
+    },
+    "lib_tag": "",
+    "inc_dir": null
+  }
+}

@@ -111,7 +111,11 @@ def main() -> int:
     ap.add_argument('--hist-noise', type=float, default=0.0, help='nhieu Gaussian cong vao a1, a2 khi train (kieu DART)')
     ap.add_argument('--jobs', type=int, default=8)
     ap.add_argument('--no-closed-loop', action='store_true')
+    ap.add_argument('--note', help='BAT BUOC: thay doi gi so voi phien ban truoc, vi sao (ghi vao models/HISTORY.md)')
     a = ap.parse_args()
+    if not (a.note or '').strip():
+        print('LOI: can --note "<thay doi gi, vi sao>" - moi phien ban phai co ghi chu (models/HISTORY.md)', file=sys.stderr)
+        return 2
     from nn.policy import save_policy
     with np.load(a.data) as z:
         data = {k: z[k] for k in z.files}
@@ -141,6 +145,9 @@ def main() -> int:
                                                        'randomization': teacher.get('randomization'),
                                                        'teacher_config': teacher.get('config')})
     print('ket qua:', common.rel(pt))
+    summary = f'du lieu: {common.rel(a.data)}; R2 val {m["r2_val"]:.4f}; hist_noise {a.hist_noise}'
+    print('da luu phien ban:', common.rel(common.archive_version(
+        run, ['bc_policy.pt', 'bc_policy.json', 'manifest.json'], a.note, summary)))
     return 0
 
 

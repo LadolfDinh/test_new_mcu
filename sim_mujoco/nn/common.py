@@ -33,6 +33,8 @@ import fw_build  # noqa: E402  (can SIM_DIR trong sys.path)
 
 RUNS_DIR = NN_DIR / 'runs'
 MODELS_DIR = NN_DIR / 'models'
+ARCHIVE_DIR = MODELS_DIR / 'archive'          # git theo doi (runs/ thi bi .gitignore)
+HISTORY_MD = MODELS_DIR / 'HISTORY.md'
 BASELINE_DIR = NN_DIR / 'baseline'
 BASELINE_MAIN_C = BASELINE_DIR / 'main_baseline.c'
 SAFETY_JSON = BASELINE_DIR / 'safety_defines.json'
@@ -147,6 +149,26 @@ def write_manifest(run_dir: Path | str, kind: str, seed: int | None, config: dic
         m.update(extra)
     (run_dir / 'manifest.json').write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding='utf-8')
     return m
+
+
+def archive_version(run_dir: Path | str, files: Iterable[str], note: str, summary: str = '') -> Path:
+    """Luu ban sao phien ban vua train vao models/archive/<run_id>/ + ghi 1 muc vao models/HISTORY.md.
+    Nguoi dung yeu cau (02/12/2026): moi lan train phai giu lai phien ban truoc kem ghi chu - runs/ bi .gitignore
+    nen chi ban luu o day moi chac chan con."""
+    run_dir = Path(run_dir)
+    dst = ARCHIVE_DIR / run_dir.name
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        if (run_dir / f).is_file():
+            shutil.copyfile(run_dir / f, dst / f)
+    ts = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    (dst / 'NOTE.md').write_text(f'# {run_dir.name}\n\n{ts}\n\n{note}\n\n{summary}\n', encoding='utf-8')
+    if not HISTORY_MD.is_file():
+        HISTORY_MD.write_text('# Lich su phien ban mang no-ron\n', encoding='utf-8')
+    with HISTORY_MD.open('a', encoding='utf-8') as fh:
+        fh.write(f'\n## {run_dir.name} ({ts})\n\n- Ghi chu: {note}\n' + (f'- {summary}\n' if summary else '')
+                 + f'- Ban luu: `{rel(dst)}`\n')
+    return dst
 
 
 def seed_everything(seed: int) -> None:

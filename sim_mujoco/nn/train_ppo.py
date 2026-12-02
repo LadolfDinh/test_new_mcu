@@ -281,7 +281,7 @@ def _make_callback(run: Path, d: dict[str, Any], evaluator: Evaluator | None, be
 
 
 def train(cfg: dict[str, Any], bc_path: str | None = None, resume: str | None = None,
-          run: Path | None = None) -> dict[str, Any]:
+          run: Path | None = None, note: str | None = None) -> dict[str, Any]:
     """Chay PPO; tra ve tom tat. resume: tiep tuc tu checkpoint .zip do chinh pipeline nay tao."""
     import torch
     from stable_baselines3 import PPO
@@ -323,9 +323,10 @@ def train(cfg: dict[str, Any], bc_path: str | None = None, resume: str | None = 
         model.set_logger(configure(str(run / 'sb3'), ['stdout', 'csv']))
         bc_rel = common.rel(bc_path) if bc_path else None
         extra = {'derived': d, 'env_config': ecfg.as_dict(), 'env_config_file': common.rel(ecfg_path),
-                 'randomization': {k: list(v) if isinstance(v, tuple) else v for k, v in randomize.RANDOMIZATION.items()},
+                 'randomization': {k: list(v) if isinstance(v, tuple) else v
+                                   for k, v in {**randomize.RANDOMIZATION, **ecfg.randomization}.items()},
                  'bc': bc_rel, 'bc_sha256': common.sha256_file(bc_path) if bc_path else None,
-                 'resume': common.rel(resume) if resume else None, 'actor': actor_summary(model)}
+                 'resume': common.rel(resume) if resume else None, 'actor': actor_summary(model), 'note': note}
         common.write_manifest(run, 'ppo', int(cfg['seed']), cfg, extra)
         actor0 = [p.detach().clone() for p in actor_tensors(model)]
         critic0 = [p.detach().clone() for p in critic_tensors(model)]
@@ -377,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--bc', help='bc_policy.pt, hoac "none" = PPO tu dau (chi khi nguoi dung dong y)')
     ap.add_argument('--resume', help='checkpoint .zip do pipeline nay tao')
     ap.add_argument('--set', action='append', default=[], metavar='KHOA=GIA_TRI', help='ghi de config (JSON)')
+    ap.add_argument('--note', help='BAT BUOC: thay doi gi so voi phien ban truoc, vi sao (ghi vao models/HISTORY.md)')
     a = ap.parse_args(argv)
     try:
         cfg = load_config(a.config, **_parse_set(a.set))
@@ -402,13 +404,22 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if bc is None:
             print('CANH BAO: PPO tu dau (--bc none) - chi dung khi nguoi dung da dong y', flush=True)
-    res = train(cfg, bc, a.resume)
+    if not (a.note or '').strip():
+        print('LOI: can --note "<thay doi gi, vi sao>" - moi phien ban phai co ghi chu (models/HISTORY.md)', file=sys.stderr)
+        return 2
+    res = train(cfg, bc, a.resume, note=a.note)
     b = res['best']
     bj = res['run'] / 'best_policy.json'
     step = json.loads(bj.read_text(encoding='utf-8'))['step'] if bj.is_file() else None
     print(f'best: step={step}, fall_rate={b[0] if b else None}, mean_return={b[1] if b else None}')
     print(f'[ppo] {res["steps"]} buoc, {res["wall_s"] / 60:.1f} phut ({res["sim_s_per_wall_s"] or 0:.2f} sim-s/s)')
     print('ket qua:', common.rel(res['run'] / 'best_policy.pt'))
+    ecfg = json.loads((res['run'] / 'manifest.json').read_text(encoding='utf-8')).get('env_config') or {}
+    summary = (f'goc: {common.rel(bc) if bc else common.rel(a.resume) if a.resume else "tu dau"}; '
+               f'env: {common.rel(env_config_path(cfg))}; thuong: {json.dumps(ecfg.get("reward"))}; '
+               f'best step {step}: nga {b[0] if b else None}, return {b[1] if b else None}')
+    print('da luu phien ban:', common.rel(common.archive_version(
+        res['run'], ['best_policy.pt', 'best_policy.json', 'manifest.json'], a.note, summary)))
     return 0
 
 

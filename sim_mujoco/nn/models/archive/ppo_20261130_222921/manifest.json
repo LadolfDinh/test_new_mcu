@@ -1,0 +1,253 @@
+{
+  "run_id": "ppo_20261130_222921",
+  "kind": "ppo",
+  "created_at": "2026-11-30T23:30:53+07:00",
+  "git_commit": "7adac58f1e7d9d17e1889ef9fca43efc2b2b34c8",
+  "git_dirty": true,
+  "sha256": {
+    "main_c": "617f9dd4ff76837eed42e0a986c1dedfac9876ed966f799ceaceb51298919481",
+    "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+    "nn_header": "26088a16d8996648d8062243575a968da4551ecc52bcc05e8ab3a1766fb6285b"
+  },
+  "main_c": "testNewBrain/Core/Src/main.c",
+  "seed": 0,
+  "versions": {
+    "python": "3.12.10",
+    "torch": "2.15.0+cpu",
+    "stable-baselines3": "2.9.2",
+    "gymnasium": "1.4.0",
+    "mujoco": "4.0.1",
+    "numpy": "2.5.5"
+  },
+  "nn_div": 5,
+  "nn_obs_ver": 1,
+  "config": {
+    "n_envs": 10,
+    "horizon_s": 2.0,
+    "rollout_s": 5.12,
+    "batch_size": 2048,
+    "n_epochs": 10,
+    "learning_rate": 0.0001,
+    "learning_rate_final": 1e-05,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "vf_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "target_kl": 0.02,
+    "log_std_init": -3.0,
+    "reward_scale": 0.01,
+    "total_sim_s": 25000,
+    "critic_warmup_sim_s": 1000,
+    "eval_every_sim_s": 500,
+    "eval_episodes": 16,
+    "eval_seed0": 5000,
+    "ckpt_every_sim_s": 1250,
+    "seed": 0,
+    "env_config": "nn/config/env_default.json"
+  },
+  "derived": {
+    "dt_nn": 0.005,
+    "gamma": 0.9975,
+    "n_steps": 1024,
+    "total_steps": 5000000,
+    "warmup_steps": 200000,
+    "eval_every_steps": 100000,
+    "ckpt_every_steps": 250000
+  },
+  "env_config": {
+    "episode_s": 15.0,
+    "nominal": false,
+    "disturb": true,
+    "arm_timeout_s": 5.0,
+    "reward": {
+      "alive": 1.0,
+      "theta": 1.0,
+      "omega": 0.05,
+      "x": 1.0,
+      "v": 0.5,
+      "u": 0.05,
+      "du": 2.0,
+      "dw": 0.05,
+      "r_fall": -100.0
+    },
+    "disturbance": {
+      "push_rate_hz": 0.2,
+      "push_force_n": [
+        0.3,
+        1.5
+      ],
+      "push_dur_s": [
+        0.05,
+        0.2
+      ],
+      "xref_p": 0.5,
+      "xref_t_s": [
+        2.0,
+        8.0
+      ],
+      "xref_dx_m": 0.3,
+      "xref_abs_max_m": 1.5,
+      "vcmd_p": 0.3,
+      "vcmd_v_mps": 0.2,
+      "vcmd_t_s": [
+        2.0,
+        8.0
+      ],
+      "vcmd_dur_s": [
+        2.0,
+        5.0
+      ]
+    },
+    "lib_tag": "",
+    "inc_dir": null
+  },
+  "env_config_file": "sim_mujoco/nn/config/env_default.json",
+  "randomization": {
+    "BODY_MASS": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "COM_HEIGHT": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "BODY_IYY": [
+      "scale",
+      0.9,
+      1.3
+    ],
+    "MOTOR_R": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "MOTOR_L": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "MOTOR_KE": [
+      "scale",
+      0.95,
+      1.05
+    ],
+    "GEAR_FRICTION": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "ROTOR_INERTIA_OUT": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "WHEEL_TORQUE_SCALE_L": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "WHEEL_TORQUE_SCALE_R": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "V_BATT": [
+      "abs",
+      11.4,
+      12.6
+    ],
+    "BACKLASH_DEG": [
+      "abs",
+      0.8,
+      1.5
+    ],
+    "ROLL_FRICTION": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "TORQUE_NOISE_NM": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "VIB_GYRO_NOISE_DPS": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "VIB_ACC_NOISE_G": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "GYRO_BIAS_DPS": [
+      "abs",
+      -3.0,
+      3.0
+    ],
+    "MOUNT_ERR_DEG": [
+      "offset",
+      -1.0,
+      1.0
+    ],
+    "SEAM_OFFSET_M": [
+      "abs",
+      0.0,
+      0.3
+    ],
+    "ISR_DELAY_STEPS": [
+      "choice",
+      [
+        1,
+        2
+      ]
+    ],
+    "theta0_deg": [
+      "abs",
+      -3.0,
+      3.0
+    ]
+  },
+  "bc": "sim_mujoco/nn/runs/bc_20261130_214335/bc_policy.pt",
+  "bc_sha256": "da11f62590c110f9bac5bc3524b27eab66e2b2fe6d6a074d62f5ff0af13aafa3",
+  "resume": null,
+  "actor": {
+    "linear_shapes": [
+      [
+        32,
+        8
+      ],
+      [
+        32,
+        32
+      ],
+      [
+        1,
+        32
+      ]
+    ],
+    "activations": [
+      "Tanh",
+      "Tanh"
+    ],
+    "n_params": 1377
+  },
+  "result": {
+    "steps": 5007360,
+    "wall_s": 3663.1950566768646,
+    "sim_s": 25000.0,
+    "sim_s_per_wall_s": 6.824643409155289,
+    "best": [
+      0.0625,
+      2674.8702235384535
+    ],
+    "warmup_actor_diff": 0.0,
+    "actor_change": 15.208485968410969,
+    "critic_change": 439.7741471156478,
+    "torch_threads": 8
+  }
+}

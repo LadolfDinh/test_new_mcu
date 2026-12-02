@@ -1,0 +1,63 @@
+{
+  "r2_val": 0.9446310044317596,
+  "mse_val": 0.002170420717447996,
+  "var_val": 0.03919920697808266,
+  "n_train": 551583,
+  "n_val": 64679,
+  "n_val_episodes": 20,
+  "hist_noise": 0.1,
+  "train_s": 73.62120485305786,
+  "data": "sim_mujoco/nn/runs/teacher_20261130_204218/teacher.npz",
+  "data_sha256": "2364a56fb887f8b4ebe04fb7bd5b338bf42ee8ca2c657238a0696defbf6b53f7",
+  "closed_loop": [
+    {
+      "seed": 0,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 3.466681374436428
+    },
+    {
+      "seed": 1,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 3.4710336481627495
+    },
+    {
+      "seed": 2,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 3.2150159345734397
+    },
+    {
+      "seed": 3,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 3.629719451248118
+    },
+    {
+      "seed": 4,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 4.078839543305799
+    },
+    {
+      "seed": 5,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 4.655952276016865
+    },
+    {
+      "seed": 6,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 4.388313364997824
+    },
+    {
+      "seed": 7,
+      "survived": true,
+      "t_end": 19.9999999999948,
+      "angle_std": 4.294877896182097
+    }
+  ],
+  "state_sha256": "675d0efc9431b6d83dddb066fc0d438f9e8c13bac90337a465bf05316f0149ad"
+}

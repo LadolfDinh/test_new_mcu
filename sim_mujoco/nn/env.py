@@ -29,6 +29,15 @@ from sim_fw import FwSim
 
 U8 = ctypes.c_uint8
 CONFIG_DIR = common.NN_DIR / 'config'
+OSC_HP_HZ = 2.0          # thuong 'osc': loc thong cao toc do nghieng - chi phat rung, khong phat nghieng cham
+OSC_SC_DPS = 20.0
+DUTY_COAST_PCT = 0.5     # Motor_Set: |duty| < 0.5 % -> tha troi, tu 0.5 % la nhay len vung chet 60 %
+
+
+def _tol_sq(e: float, a: float, s: float) -> float:
+    """e^2 nhung chi phat he so s trong vung +-a (lien tuc o bien); a = 0 -> e^2 nhu cu."""
+    e2, a2 = e * e, a * a
+    return s * e2 if e2 <= a2 else s * a2 + (e2 - a2)
 
 
 @dataclass
@@ -39,6 +48,8 @@ class EnvConfig:
     arm_timeout_s: float = 5.0
     reward: dict[str, float] = field(default_factory=dict)
     disturbance: dict[str, Any] = field(default_factory=dict)
+    randomization: dict[str, Any] = field(default_factory=dict)   # ghi de tung dong randomize.RANDOMIZATION
+    note: str = ''                                                 # ghi chu phien ban cau hinh
     lib_tag: str = ''
     inc_dir: str | None = None
 
@@ -105,9 +116,19 @@ class BalanceEnv(gym.Env):
         self.observation_space = spaces.Box(-clip, clip, (8,), np.float32)
         self.action_space = spaces.Box(-1.0, 1.0, (1,), np.float32)
         rw = {'alive': 1.0, 'theta': 1.0, 'omega': 0.05, 'x': 1.0, 'v': 0.5, 'u': 0.05, 'du': 2.0, 'dw': 0.05,
-              'r_fall': -100.0, 'r_min': float('-inf')}
+              'r_fall': -100.0, 'r_min': float('-inf'),
+              # 02/12: rung khi giu vi tri (do ro hop so). Mac dinh 0 = thuong cu.
+              'theta_tol_deg': 0.0, 'x_tol_m': 0.0, 'tol_scale': 1.0,   # vung chiu dung: phat x tol_scale
+              'flip': 0.0,    # moi lan duty doi chieu (nhay +-60 % PWM qua bu vung chet)
+              'osc': 0.0,     # (toc do nghieng loc thong cao OSC_HP_HZ / OSC_SC_DPS)^2
+              'gap': 0.0}     # moi lan rang hop so chay qua khe ho sang mep kia (thong tin chi mo phong co)
         rw.update(self.cfg.reward)
         self.rw = rw
+        self.duty_max = float(fc['DUTY_MAX_PCT'])
+        self.rand_table = dict(randomize.RANDOMIZATION)
+        self.rand_table.update({k: tuple(v) for k, v in self.cfg.randomization.items()})
+        rc = 1.0 / (2.0 * np.pi * OSC_HP_HZ)
+        self._hp_a = rc / (rc + self.dt_nn)
         self.sim: FwSim | None = None
         self.u_prev = 0.0
         self.params: dict[str, float] = {}
@@ -126,7 +147,7 @@ class BalanceEnv(gym.Env):
         options = options or {}
         self._close_sim()
         rng = self.np_random
-        prm = dict(options.get('params') or randomize.sample_params(rng, nominal=self.cfg.nominal))
+        prm = dict(options.get('params') or randomize.sample_params(rng, nominal=self.cfg.nominal, table=self.rand_table))
         theta0 = float(options.get('theta0_deg', prm.pop('theta0_deg', 0.0)))
         prm.pop('theta0_deg', None)
         if 'disturbances' in options:
@@ -146,6 +167,10 @@ class BalanceEnv(gym.Env):
         self.sim = s
         self._xref_done: set[int] = set()
         self.u_prev = 0.0
+        self._sign = 0                     # chieu duty thuc gan nhat (0 = chua co)
+        self._om_prev = self._om_hp = 0.0
+        self._gap_half = np.radians(float(s.P.get('BACKLASH_DEG', 0.0)) / 2.0)
+        self._gap_side = [0] * len(s.jpq)
         if self.mode == 'nn':
             if not s.step_to_nn(1.0):
                 raise RuntimeError('khong toi duoc buoc NN dau tien, params=%s' % prm)
@@ -212,9 +237,15 @@ class BalanceEnv(gym.Env):
         v, dw = fw.get('g_v_mps'), fw.get('g_rpm1') - fw.get('g_rpm2')
         v_eff = float(obs[5]) * 0.5
         R = self.rw
-        r = (R['alive'] - R['theta'] * (th / 10.0) ** 2 - R['omega'] * (om / 200.0) ** 2
-             - R['x'] * float(np.clip(x - xr, -1.0, 1.0)) ** 2 - R['v'] * ((v - v_eff) / 0.5) ** 2
+        r = (R['alive'] - R['theta'] * _tol_sq(th / 10.0, R['theta_tol_deg'] / 10.0, R['tol_scale'])
+             - R['omega'] * (om / 200.0) ** 2
+             - R['x'] * _tol_sq(float(np.clip(x - xr, -1.0, 1.0)), R['x_tol_m'], R['tol_scale'])
+             - R['v'] * ((v - v_eff) / 0.5) ** 2
              - R['u'] * u ** 2 - R['du'] * (u - self.u_prev) ** 2 - R['dw'] * (dw / 50.0) ** 2)
+        flip, gap = self._vib_events(u)
+        self._om_hp = self._hp_a * (self._om_hp + om - self._om_prev)
+        self._om_prev = om
+        r -= R['flip'] * flip + R['osc'] * (self._om_hp / OSC_SC_DPS) ** 2 + R['gap'] * gap
         self.u_prev = u
         armed = fw.get('g_armed', U8) == 1
         # chan duoi thuong moi buoc (r_min = 0): phat lon (vd x xa) ma lam thuong am thi nga som lai 'loi' hon dung lau
@@ -224,8 +255,25 @@ class BalanceEnv(gym.Env):
             r += R['r_fall']
         truncated = (not terminated) and s.t_rel >= self.cfg.episode_s - 1e-9
         info.update(theta_true_deg=th, x_err_m=x - xr, v_mps=v, dw_rpm=dw, u=u, fault=int(fw.get('g_fault', U8)),
-                    t=s.t_rel)
+                    t=s.t_rel, flip=flip, gap=gap, om_hp_dps=self._om_hp)
         return obs, float(r), bool(terminated), bool(truncated), info
+
+    def _vib_events(self, u: float) -> tuple[int, int]:
+        """(duty doi chieu?, so lan rang hop so sang mep kia cua khe ho) trong buoc NN vua roi.
+        Mep khe xet tai moc buoc NN (5 ms) - rang qua 1 do khe khi dung yen mat > 5 ms nen it bo sot."""
+        flip = 0
+        if abs(u) * self.duty_max >= DUTY_COAST_PCT:
+            sg = 1 if u > 0 else -1
+            flip = int(self._sign != 0 and sg != self._sign)
+            self._sign = sg
+        gap = 0
+        s, h = self.sim, 0.7 * self._gap_half
+        for i, j in enumerate(s.jpq):
+            q = s.data.qpos[j]
+            side = 1 if q > h else (-1 if q < -h else self._gap_side[i])
+            gap += int(self._gap_side[i] != 0 and side != self._gap_side[i])
+            self._gap_side[i] = side
+        return flip, gap
 
     def close(self) -> None:
         self._close_sim()
