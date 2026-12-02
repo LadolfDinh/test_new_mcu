@@ -29,3 +29,21 @@
   Rut kinh nghiem cho env_band: sigma 0.018, bo flip, phat co tran.
 - final_policy (eval_20261202_151045, S3 tieu chi moi): S1 0/24 nga nhung x RMS 0.48 m (TROI khoi diem dat), gyro 7.9 do/s (goc 4.6);
   S2/S3/S4 TRUOT (S3 lech TB 0.65 m, S4 v ~ 0), S5 nga 0.42. Mang hoc cach troi 1 chieu cho rang ty 1 phia -> KHONG nap.
+
+## ppo_20261202_151044 (2026-12-02T15:47:23+07:00)
+
+- Ghi chu: Lan train sau env_vib (env_vib suy giam: nga 6 -> 44 %, best = buoc 0). Yeu cau nguoi dung 02/12: sai so x 5 cm tinh tren vi tri trung binh; dao dong +-10 cm / +-1.5 do duoc phep (khong phat). env_band.json: lech trung binh EMA 1 s (xm, vm), x xa phat co tran, osc/gap chong rung, bo flip; ppo_finetune_band.json: sigma tham do 0.018 (sigma 0.05 lam phat rung x5 do nhieu), lr 5e-5, target_kl 0.01. Tinh chinh tu ppo_20261130_222921 (dang nap tren xe).
+- goc: sim_mujoco/nn/models/archive/ppo_20261130_222921/best_policy.pt; env: sim_mujoco/nn/config/env_band.json; thuong: {"alive": 1.0, "theta": 1.0, "omega": 0.05, "x": 0.5, "v": 0.1, "u": 0.05, "du": 2.0, "dw": 0.05, "r_fall": -100.0, "r_min": 0.0, "theta_tol_deg": 1.5, "x_tol_m": 0.1, "tol_scale": 0.0, "flip": 0.0, "osc": 0.3, "gap": 0.5, "x_sat_m": 0.3, "xm": 0.3, "xm_tau_s": 1.0, "xm_sc_m": 0.05, "vm": 0.2, "vm_tau_s": 1.0, "vm_sc_mps": 0.05}; best step 300000: nga 0.0625, return 1661.1438579594208
+- Ban luu: `sim_mujoco/nn/models/archive/ppo_20261202_151044`
+- KET QUA: cung suy giam (cham hon env_vib): nga 6 % toi buoc 300k, 19-25 % tu 400k, 44 % cuoi; thuong TB (muc tieu PPO) cung
+  giam 1661 -> 1283 -> PPO tinh chinh bat on, khong phai danh doi. best = buoc 300k (~ mo hinh goc).
+  final_policy: rang qua khe 11.3 -> 5.9 lan/s (phat rung CO tac dung) nhung nga 7/16 o moi muc vung chet (co lan nga 0.9-2.9 s
+  khong nhieu loan), S1 x RMS 0.23 m, S3 dung lech ~0.49 m (quick eval_20261202_154758_2) -> KHONG nap.
+- best_policy (buoc 300k, eval_20261202_155358): ~ mo hinh goc (S1 gyro 4.48, S5 nga 0.12, S3 lech TB 0.22 m) -> khong nap.
+
+## Firmware NN_COAST_PCT 4 % (02/12, khong train lai)
+
+- main.c che do NN: |duty| < 4 % -> tha troi (truoc 0.5 % roi nhay len 60 %). Mo hinh van la 0ccb4374.
+- Mo phong giu vi tri (do ro 1.5 do + vung chet that 44 %): rung 16.5 -> 9.7 do/s, f 7.4 -> 0.6 Hz, rang qua khe 12.8 -> 4.8 /s.
+  Thong so chuan: gan nhu khong doi. eval_20261202_155907: S1 gyro 4.74, S2 |x| 0.115 m (truoc 0.092), S5 nga 0.14 (truoc 0.12).
+- check_nn_all: PID giong het tung bit, an toan NN 18/18; truot S3 (co tu truoc) + selftest thieu pyqtgraph (moi truong).

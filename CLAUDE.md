@@ -76,7 +76,10 @@ Console Windows của máy này không phải UTF-8: chạy script in tiếng Vi
   **(02/12) Xe thật: chạy 1 chiều mượt, giữ vị trí thì rung.** Chưa có log NN thật (log 01/12 đều là chế độ 3). Chẩn đoán mô phỏng:
   NN đổi chiều duty ~45 lần/s, mỗi lần nhảy ±60 % PWM do bù vùng chết `MOTOR*_DEADZONE_PCT`; nếu vùng chết thật < 60 % (mô phỏng
   `MOTOR_L` ×0.5 → 44 %) răng chạy qua khe 13 lần/s, rung ~7 Hz; log PID thật khớp độ rơ ~1.5° hơn 1°. Thưởng cũ gần như không
-  phạt rung. Đang train `env_vib.json` (phạt osc/gap/flip, vùng chịu đựng ±1.5°/±10 cm, ngẫu nhiên độ rơ 1–2°, vùng chết 44–61 %).
+  phạt rung. Đã train 2 lần tinh chỉnh PPO (`env_vib`, `env_band` – xem `nn/models/HISTORY.md`): **cả hai suy giảm** (ngã 6 → 44 %,
+  mạng học trôi/đứng lệch x), không nạp; PPO tinh chỉnh đang bất ổn (cả 01/12 cũng không vượt điểm xuất phát). **Thêm `NN_COAST_PCT`
+  4 % (02/12)**: chế độ NN |duty| < 4 % thì thả trôi thay vì nhảy lên 60 % – mô phỏng (vùng chết 44 %, độ rơ 1.5°) rung 16.5 → 9.7 °/s,
+  PID giống hệt từng bit. Chờ người dùng nạp Keil và báo kết quả. Tiêu chí S3 mới: lệch **trung bình** < 5 cm, dao động ±10 cm được phép.
 - (29/11) **Hộp số 2 bánh có độ rơ ~1°** (động cơ quay ~1° ở trục ra thì bánh mới nhận lực). Mô phỏng phải luôn bật
   `BACKLASH_DEG` trong `sim_mujoco/params.py` cho tới khi người dùng báo đã xử lý xong (hoặc không xử lý được).
   Thông số vật lý trong `params.py` được khớp với log thật bằng `sim_mujoco/fit_real.py`. Xe đã cân (30/11): 720 g, trọng tâm

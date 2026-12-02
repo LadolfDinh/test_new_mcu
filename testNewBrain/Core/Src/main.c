@@ -357,6 +357,12 @@ typedef struct __attribute__((packed))
 #define NN_YAW_KI               10.0f    /* %duty / (rpm.s) */
 #define NN_YAW_DUTY_MAX         15.0f    /* gioi han u_yaw (%) */
 
+/* Vung tha troi rieng che do NN (02/12): |duty| < NN_COAST_PCT -> tha troi, thay vi nhay thang len vung chet 60 %.
+   Mang doi chieu duty nho ~45 lan/s, moi lan la 1 cu nhay +-60 % PWM -> rang hop so (do ro ~1-1.5 do) bi da qua lai
+   -> rung khi giu vi tri. Mo phong (mo hinh 0ccb4374, khong train lai, do ro 1.5 do + vung chet that 44 %):
+   rung 16.5 -> 9.7 do/s, rang qua khe 12.8 -> 4.8 lan/s. Che do PID giu nguong cu 0.5 %.                    */
+#define NN_COAST_PCT            4.0f
+
 /* Bao ve rieng che do NN (mang hoc duoc co the sai ngoai vung train) - ngoai cac bao ve chung (nga, mat MPU) */
 #define NN_RPM_TRIP             110.0f   /* rpm: = RPM_REF_MAX + 10, chuoi PID khong bao gio dat qua 100 rpm */
 #define NN_TRIP_MS              200U     /* vuot NN_RPM_TRIP lien tuc 200 ms (200 ngat) -> tat dong co */
@@ -632,7 +638,7 @@ static void Motor_Set(uint8_t id, float duty)
     duty = Clampf(duty, -DUTY_MAX_PCT, DUTY_MAX_PCT);
     mag  = fabsf(duty);
 
-    if (mag < 0.5f)
+    if (mag < ((g_test_mode == TEST_NN) ? NN_COAST_PCT : 0.5f))
     {
         mag  = 0.0f;
         duty = 0.0f;
