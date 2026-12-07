@@ -49,6 +49,7 @@ class EnvConfig:
     reward: dict[str, float] = field(default_factory=dict)
     disturbance: dict[str, Any] = field(default_factory=dict)
     randomization: dict[str, Any] = field(default_factory=dict)   # ghi de tung dong randomize.RANDOMIZATION
+    backlash: bool = True                                          # False = bo do ro hop so (chi khi nguoi dung yeu cau)
     note: str = ''                                                 # ghi chu phien ban cau hinh
     lib_tag: str = ''
     inc_dir: str | None = None
@@ -61,6 +62,11 @@ class EnvConfig:
 
     def as_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)
+
+    def sample_params(self, rng: np.random.Generator, nominal: bool | None = None) -> dict[str, float]:
+        table = {**randomize.RANDOMIZATION, **{k: tuple(v) for k, v in self.randomization.items()}}
+        return randomize.sample_params(rng, nominal=self.nominal if nominal is None else nominal, table=table,
+                                       backlash=self.backlash)
 
 
 def _pid_alive(pid: int) -> bool:
@@ -130,8 +136,6 @@ class BalanceEnv(gym.Env):
         rw.update(self.cfg.reward)
         self.rw = rw
         self.duty_max = float(fc['DUTY_MAX_PCT'])
-        self.rand_table = dict(randomize.RANDOMIZATION)
-        self.rand_table.update({k: tuple(v) for k, v in self.cfg.randomization.items()})
         rc = 1.0 / (2.0 * np.pi * OSC_HP_HZ)
         self._hp_a = rc / (rc + self.dt_nn)
         self._kxm = min(1.0, self.dt_nn / rw['xm_tau_s'])
@@ -154,7 +158,7 @@ class BalanceEnv(gym.Env):
         options = options or {}
         self._close_sim()
         rng = self.np_random
-        prm = dict(options.get('params') or randomize.sample_params(rng, nominal=self.cfg.nominal, table=self.rand_table))
+        prm = dict(options.get('params') or self.cfg.sample_params(rng))
         theta0 = float(options.get('theta0_deg', prm.pop('theta0_deg', 0.0)))
         prm.pop('theta0_deg', None)
         if 'disturbances' in options:

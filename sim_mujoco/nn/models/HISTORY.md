@@ -47,3 +47,21 @@
 - Mo phong giu vi tri (do ro 1.5 do + vung chet that 44 %): rung 16.5 -> 9.7 do/s, f 7.4 -> 0.6 Hz, rang qua khe 12.8 -> 4.8 /s.
   Thong so chuan: gan nhu khong doi. eval_20261202_155907: S1 gyro 4.74, S2 |x| 0.115 m (truoc 0.092), S5 nga 0.14 (truoc 0.12).
 - check_nn_all: PID giong het tung bit, an toan NN 18/18; truot S3 (co tu truoc) + selftest thieu pyqtgraph (moi truong).
+
+## bc_20261207_141113 (2026-12-07T14:13:33+07:00)
+
+- Ghi chu: 07/12, nguoi dung yeu cau: BC tu PID trong mo phong KHONG do ro hop so (env_nobl.json), khoi luong +-10 %, trong tam +-20 %. Khoi tao cho PPO.
+- du lieu: sim_mujoco/nn/runs/teacher_20261207_140326/teacher.npz; R2 val 0.9403; hist_noise 0.1
+- Ban luu: `sim_mujoco/nn/models/archive/bc_20261207_141113`
+
+## ppo_20261207_141352 (2026-12-07T17:56:42+07:00)
+
+- Ghi chu: 07/12, nguoi dung yeu cau: train mang moi voi mo phong KHONG do ro hop so (env_nobl.json), khoi luong +-10 %, trong tam +-20 %. PPO tinh chinh tu BC bc_20261207_141113 (giao vien PID cung dieu kien); thuong nhu env_default (x = 5, r_min = 0).
+- goc: sim_mujoco/nn/runs/bc_20261207_141113/bc_policy.pt; env: sim_mujoco/nn/config/env_nobl.json; thuong: {"alive": 1.0, "theta": 1.0, "omega": 0.05, "x": 5.0, "v": 0.5, "u": 0.05, "du": 2.0, "dw": 0.05, "r_fall": -100.0, "r_min": 0.0}; best step 5007360: nga 0.0, return 2759.025960909636
+- Ban luu: `sim_mujoco/nn/models/archive/ppo_20261207_141352`
+- KET QUA khong do ro (eval_20261207_175705, env_nobl): DAT tat ca tru S4 (v 0.096 m/s, can 0.12-0.18). S1 0/24 nga, S2 0.038 m,
+  S3 lech TB 1.4 cm, S5 nga 2/50. Mo hinh dang nap 0ccb4374 cung dieu kien (eval_20261207_134346): S2 0.142 m, S3 19.6 cm, S4 0.034, S5 6/50.
+- Co do ro (eval_20261207_175942, env_default): S3 1.3 cm, S5 nga 3/50 nhung RUNG: S1_osc bao DAT 6.2 do/s vi chi do 1-10 Hz,
+  rung that o ~11 Hz. Do giu vi tri 8 seed (gyro std, do/s; moi / 0ccb4374): ro 0 -> 3.6 / 4.1; 0.4 do -> 5.1 / 4.8;
+  0.6 -> 6.0 / 5.0; 0.8 -> 9.2 / 5.3; 1.0 -> 21.9 / 5.3; ro 1.5 + vung chet that 44 % -> 69.7 / 10.3 (|duty| 48 %, rang qua khe 45 lan/s).
+  -> KHONG nap khi hop so con ro >= 0.8 do; chi hop khi do ro <= ~0.6 do. Chua promote.

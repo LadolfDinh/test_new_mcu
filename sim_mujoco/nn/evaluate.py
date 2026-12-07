@@ -2,6 +2,7 @@
 """
 Danh gia NN (MLP C trong firmware, TEST_NN, nn_ext = 0) so voi PID (TEST_BALANCE) tren bo kich ban C7 (task R7-01).
   cd sim_mujoco && python -m nn.evaluate --policy nn/runs/<run>/<policy>.pt [--jobs 10] [--quick]
+  --env-config nn/config/env_nobl.json : vat ly theo cau hinh train do (mac dinh env_default: co do ro)
   --controllers pid,pid : cot "nn" cung chay PID (kiem khong lech seed giua 2 cot)
 Ket qua runs/eval_<ts>/: report.json, report.md, *.png. Thoat 0 khi moi tieu chi 7.3 dat, 1 khi co tieu chi truot.
 File nay la __main__ cua tien trinh con (spawn) -> khong nap torch o muc module.
@@ -45,33 +46,33 @@ def _band_rms_1_10(gyro_1ms: np.ndarray) -> float:
     return float(np.std(fit_real._fft_filter(x, 1.0, 10.0))) if len(x) > 50 else float('nan')
 
 
-def scenario_setup(name: str, seed: int, theta0: float | None) -> dict[str, Any]:
+def scenario_setup(name: str, seed: int, theta0: float | None, env_cfg: str | None = None) -> dict[str, Any]:
     """Thong so + lich nhieu loan cua 1 lan chay - CHI phu thuoc (kich ban, seed, theta0) -> NN va PID giong het."""
     sc = SCENARIOS[name]
+    from nn import randomize
+    from nn.env import EnvConfig
+    ecfg = EnvConfig.load(env_cfg)
     if sc.get('random'):
-        from nn import randomize
-        from nn.env import EnvConfig
         fc = common.fw_constants().require(['NN_V_CMD_MAX_MPS'])
         rng = np.random.default_rng(seed)
-        prm = randomize.sample_params(rng)
+        prm = ecfg.sample_params(rng)
         th0 = float(prm.pop('theta0_deg'))
-        d = randomize.sample_disturbances(rng, sc['T'], EnvConfig.load().disturbance, float(fc['NN_V_CMD_MAX_MPS']))
+        d = randomize.sample_disturbances(rng, sc['T'], ecfg.disturbance, float(fc['NN_V_CMD_MAX_MPS']))
         events = [('xref', t, dx) for t, dx in d.xref_steps] + [('vcmd', t0, t1, v) for t0, t1, v in d.vcmd]
         return {'params': prm, 'theta0': th0, 'push': list(d.pushes), 'events': events}
-    from nn import randomize
-    prm = randomize.nominal_params()
+    prm = ecfg.sample_params(np.random.default_rng(0), nominal=True)
     prm.pop('theta0_deg', None)
     return {'params': prm, 'theta0': float(theta0 or 0.0), 'push': list(sc.get('push', [])),
             'events': list(sc.get('events', []))}
 
 
-def run_case(args: tuple[str, str, str, int, float | None, str | None, str | None]) -> dict[str, Any]:
-    """1 lan chay. args = (cot, bo dieu khien 'nn'|'pid', kich ban, seed, theta0, lib_tag, inc_dir)."""
-    col, ctrl, name, seed, theta0, tag, inc = args
+def run_case(args: tuple[str, str, str, int, float | None, str | None, str | None, str | None]) -> dict[str, Any]:
+    """1 lan chay. args = (cot, bo dieu khien 'nn'|'pid', kich ban, seed, theta0, lib_tag, inc_dir, env_cfg)."""
+    col, ctrl, name, seed, theta0, tag, inc, env_cfg = args
     import ctypes
     from sim_fw import FwSim
     sc = SCENARIOS[name]
-    st = scenario_setup(name, seed, theta0)
+    st = scenario_setup(name, seed, theta0, env_cfg)
     fc = common.fw_constants().require(['TEST_NN', 'TEST_BALANCE'])
     if ctrl == 'nn':
         s = FwSim(overrides=st['params'], seed=seed, theta0_deg=st['theta0'], mode=int(fc['TEST_NN']), nn_ext=False,
@@ -247,7 +248,7 @@ def report_md(rep: dict[str, Any]) -> str:
             ('duty_abs', '|duty| TB (%)', '%.1f'), ('duty_sat_pct', 'duty bao hoa (%)', '%.1f'),
             ('dw_rms', 'dw rms (rpm)', '%.2f')]
     lines = [f"# Danh gia {rep['model_id']} ({rep['created_at']})", '',
-             f"Cot NN = {rep['controllers'][0]}, cot PID = {rep['controllers'][1]}; quick = {rep['quick']}.", '',
+             f"Cot NN = {rep['controllers'][0]}, cot PID = {rep['controllers'][1]}; quick = {rep['quick']}; env = {rep['env_config'] or 'env_default'}.", '',
              '| Kich ban | Chi so | NN | PID |', '|---|---|---|---|']
     for name, a in rep['scenarios'].items():
         for k, lab, f in keys:
@@ -264,7 +265,7 @@ def report_md(rep: dict[str, Any]) -> str:
 
 
 def evaluate(policy: str | None, controllers: tuple[str, str], quick: bool, jobs: int,
-             run_dir: Path | None = None) -> dict[str, Any]:
+             run_dir: Path | None = None, env_cfg: str | None = None) -> dict[str, Any]:
     import fw_build
     from nn import export_c
     tag = inc = None
@@ -285,7 +286,7 @@ def evaluate(policy: str | None, controllers: tuple[str, str], quick: bool, jobs
             for seed in sc['seeds']:
                 for th in (sc['theta0'] or [None]):
                     jobs_list.append((col, ctrl, name, seed, th, tag if ctrl == 'nn' else None,
-                                      inc if ctrl == 'nn' else None))
+                                      inc if ctrl == 'nn' else None, env_cfg))
     jobs_list.sort(key=lambda j: -SCENARIOS[j[2]]['T'])        # chay dai truoc - chia tai deu
     w0 = time.time()
     with mp.get_context('spawn').Pool(min(jobs, len(jobs_list))) as pool:
@@ -296,7 +297,7 @@ def evaluate(policy: str | None, controllers: tuple[str, str], quick: bool, jobs
     crit = criteria(agg, runs)
     import datetime
     rep = {'model_id': model_id, 'policy': common.rel(policy) if policy else None, 'controllers': list(controllers),
-           'quick': quick, 'created_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+           'quick': quick, 'env_config': env_cfg, 'created_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
            'wall_s': wall, 'scenarios': agg, 'criteria': crit, 'pass': all(c['pass'] for c in crit),
            'static_offset': static_offset(runs) if 'S3' in agg and not all(c['pass'] for c in crit if c['id'] == 'S3') else None}
     rep['figures'] = plot(run_dir, runs, agg)
@@ -304,7 +305,7 @@ def evaluate(policy: str | None, controllers: tuple[str, str], quick: bool, jobs
     (run_dir / 'report.json').write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding='utf-8')
     (run_dir / 'report.md').write_text(report_md(rep), encoding='utf-8')
     common.write_manifest(run_dir, 'eval', None, {'policy': rep['policy'], 'controllers': list(controllers),
-                                                  'quick': quick, 'jobs': jobs},
+                                                  'quick': quick, 'jobs': jobs, 'env_config': env_cfg},
                           {'model_id': model_id, 'pass': rep['pass'], 'scenarios_def': scen, 'thresholds': THRESH})
     rep['run_dir'] = run_dir
     return rep
@@ -328,12 +329,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--jobs', type=int, default=10)
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--controllers', default='nn,pid')
+    ap.add_argument('--env-config')
     a = ap.parse_args(argv)
     ctrls = tuple(a.controllers.split(','))
     if len(ctrls) != 2 or any(c not in ('nn', 'pid') for c in ctrls):
         print('LOI: --controllers phai la 2 gia tri nn|pid, vd nn,pid', file=sys.stderr)
         return 2
-    rep = evaluate(a.policy, ctrls, a.quick, a.jobs)  # type: ignore[arg-type]
+    rep = evaluate(a.policy, ctrls, a.quick, a.jobs, env_cfg=a.env_config)  # type: ignore[arg-type]
     print_table(rep)
     so = rep.get('static_offset')
     if so and so.get('detected'):

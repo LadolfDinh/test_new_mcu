@@ -77,13 +77,13 @@ def train(data: dict[str, np.ndarray], epochs: int, lr: float, batch: int, seed:
                  'n_val_episodes': int(len(np.unique(data['episode'][vm])))}
 
 
-def closed_loop_one(args: tuple[str, int, float]) -> dict:
+def closed_loop_one(args: tuple[str, int, float, str | None]) -> dict:
     """Chay chinh sach (file .pt) vong kin: TEST_NN, danh dinh, khong nhieu loan."""
-    path, seed, ep_s = args
+    path, seed, ep_s, env_cfg = args
     from nn.env import BalanceEnv, EnvConfig
     from nn.policy import load_policy
     net = load_policy(path)
-    env = BalanceEnv(EnvConfig.load(nominal=True, disturb=False, episode_s=ep_s))
+    env = BalanceEnv(EnvConfig.load(env_cfg, nominal=True, disturb=False, episode_s=ep_s))
     obs, _ = env.reset(seed=seed)
     th, term, trunc, t = [], False, False, 0.0
     while not (term or trunc):
@@ -96,9 +96,9 @@ def closed_loop_one(args: tuple[str, int, float]) -> dict:
             'angle_std': float(np.std(th[len(th) // 5:])) if len(th) > 50 else None}
 
 
-def closed_loop(path: Path, seeds: range, ep_s: float, jobs: int) -> list[dict]:
+def closed_loop(path: Path, seeds: range, ep_s: float, jobs: int, env_cfg: str | None = None) -> list[dict]:
     with mp.get_context('spawn').Pool(min(jobs, len(seeds))) as pool:
-        return pool.map(closed_loop_one, [(str(path), s, ep_s) for s in seeds])
+        return pool.map(closed_loop_one, [(str(path), s, ep_s, env_cfg) for s in seeds])
 
 
 def main() -> int:
@@ -111,6 +111,7 @@ def main() -> int:
     ap.add_argument('--hist-noise', type=float, default=0.0, help='nhieu Gaussian cong vao a1, a2 khi train (kieu DART)')
     ap.add_argument('--jobs', type=int, default=8)
     ap.add_argument('--no-closed-loop', action='store_true')
+    ap.add_argument('--env-config', help='cau hinh chay thu vong kin, mac dinh nn/config/env_default.json')
     ap.add_argument('--note', help='BAT BUOC: thay doi gi so voi phien ban truoc, vi sao (ghi vao models/HISTORY.md)')
     a = ap.parse_args()
     if not (a.note or '').strip():
@@ -131,7 +132,7 @@ def main() -> int:
     pt = run / 'bc_policy.pt'
     save_policy(net, pt, m)
     if not a.no_closed_loop:
-        res = closed_loop(pt, range(8), 20.0, a.jobs)
+        res = closed_loop(pt, range(8), 20.0, a.jobs, a.env_config)
         m['closed_loop'] = res
         ok = sum(r['survived'] for r in res)
         stds = [r['angle_std'] for r in res if r['survived'] and r['angle_std'] is not None]

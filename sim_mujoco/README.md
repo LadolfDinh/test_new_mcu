@@ -127,7 +127,8 @@ Mọi lệnh chạy trong `sim_mujoco/` bằng `..\.venv\Scripts\python` (dướ
 - `nn/runs/` (dữ liệu, checkpoint, báo cáo) bị `.gitignore`; chỉ `nn/models/` (mô hình đã promote) và `nn/baseline/` được commit.
   Mô hình nạp bằng `torch.load(weights_only=True)`; `--resume` chỉ nhận file trong `nn/runs/` hoặc `nn/models/`.
 - Header trong `Core/Inc` mặc định là **bản giữ chỗ** (`NN_MODEL_VALID 0`): firmware nạp vẫn an toàn, chế độ 4 không tự chạy.
-- Độ rơ hộp số luôn bật trong mọi lần train/đánh giá (bảng ngẫu nhiên hoá: `BACKLASH_DEG` 0.8–1.5°).
+- Độ rơ hộp số mặc định luôn bật khi train/đánh giá (bảng ngẫu nhiên hoá: `BACKLASH_DEG` 0.8–1.5°). Chỉ tắt bằng `"backlash": false`
+  trong file cấu hình (`env_nobl.json`, người dùng yêu cầu 07/12); `collect_teacher`, `train_bc`, `evaluate` nhận `--env-config`.
 
 ## Kết quả cũ (25/11, thông số đoán trước khi khớp – chỉ để tham khảo)
 - **PID động cơ (chế độ 2, bánh nhấc):** lên 90 % sau 16–26 ms, vọt lố 24–35 %, ổn định ±5 % sau 0.18–0.26 s.

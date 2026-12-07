@@ -87,6 +87,9 @@ def case_randomization() -> bool:
         neg = False
     except AssertionError:
         neg = True
+    off = randomize.sample_params(np.random.default_rng(1), backlash=False)
+    on = randomize.sample_params(np.random.default_rng(1))
+    neg &= off['BACKLASH_DEG'] == 0.0 and all(off[k] == on[k] for k in on if k != 'BACKLASH_DEG')
     print(f'  randomization: ngoai khoang {bad or "khong"}, do ro min {bl:.3f}, nominal = params.py {nom_ok}, '
           f'do ro 0 bi chan {neg}')
     return not bad and bl >= 0.8 and nom_ok and neg

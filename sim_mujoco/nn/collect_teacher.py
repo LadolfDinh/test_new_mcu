@@ -16,10 +16,10 @@ import numpy as np
 from nn import common
 
 
-def run_episode(args: tuple[int, float]) -> dict:
-    seed, ep_s = args
+def run_episode(args: tuple[int, float, str | None]) -> dict:
+    seed, ep_s, env_cfg = args
     from nn.env import BalanceEnv, EnvConfig
-    env = BalanceEnv(EnvConfig.load(episode_s=ep_s), mode='teacher')
+    env = BalanceEnv(EnvConfig.load(env_cfg, episode_s=ep_s), mode='teacher')
     w0 = time.time()
     obs, info0 = env.reset(seed=seed)
     O, U, T = [], [], []
@@ -49,11 +49,12 @@ def main() -> int:
     ap.add_argument('--episode-s', type=float, default=20.0)
     ap.add_argument('--jobs', type=int, default=10)
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--env-config', help='mac dinh nn/config/env_default.json')
     a = ap.parse_args()
     run = common.new_run_dir('teacher')
     w0 = time.time()
     with mp.get_context('spawn').Pool(a.jobs) as pool:
-        eps = pool.map(run_episode, [(a.seed + i, a.episode_s) for i in range(a.episodes)])
+        eps = pool.map(run_episode, [(a.seed + i, a.episode_s, a.env_config) for i in range(a.episodes)])
     wall = time.time() - w0
     obs = np.concatenate([e['obs'] for e in eps])
     u = np.concatenate([e['u'] for e in eps])
@@ -64,7 +65,7 @@ def main() -> int:
     sim_total = float(sum(e['sim_s'] for e in eps))
     from nn import randomize
     from nn.env import EnvConfig
-    cfg = EnvConfig.load(episode_s=a.episode_s)
+    cfg = EnvConfig.load(a.env_config, episode_s=a.episode_s)
     stats = {'episodes': a.episodes, 'samples': int(len(u)), 'pid_falls': falls, 'sim_s': sim_total, 'wall_s': wall,
              'sim_s_per_wall_s': sim_total / wall,
              'obs_p1': np.percentile(obs, 1, axis=0).round(3).tolist(),
@@ -72,7 +73,7 @@ def main() -> int:
              'u_mean': float(u.mean()), 'u_std': float(u.std())}
     common.write_manifest(run, 'teacher', a.seed, cfg.as_dict(),
                           {'randomization': {k: list(v) if isinstance(v, tuple) else v
-                                             for k, v in randomize.RANDOMIZATION.items()},
+                                             for k, v in {**randomize.RANDOMIZATION, **cfg.randomization}.items()},
                            'stats': stats, 'data_sha256': common.sha256_file(run / 'teacher.npz')})
     print(f'[teacher] {a.episodes} episode, {len(u)} mau, PID nga {falls}/{a.episodes}, {sim_total:.0f} s mo phong '
           f'trong {wall:.0f} s ({sim_total / wall:.1f} sim-s/s)')

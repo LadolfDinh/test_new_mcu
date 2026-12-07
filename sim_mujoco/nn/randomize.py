@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 Ngau nhien hoa thong so vat ly + nhieu loan theo episode (spec nn-balance-policy, design.md Contract C5).
-Danh dinh = params.py (bo da khop log xe that 30/11/2026). Do ro hop so LUON bat (>= 0.8 do).
+Danh dinh = params.py (bo da khop log xe that 30/11/2026). Do ro hop so mac dinh LUON bat (>= 0.8 do);
+chi tat khi cau hinh ghi ro "backlash": false (nguoi dung yeu cau 07/12/2026, env_nobl.json).
 """
 from __future__ import annotations
 
@@ -57,8 +58,9 @@ def nominal_params() -> dict[str, float]:
 
 
 def sample_params(rng: np.random.Generator, nominal: bool = False,
-                  table: dict[str, tuple] | None = None) -> dict[str, float]:
-    """Overrides cho FwSim + 'theta0_deg'. nominal=True -> dung params.py (he so banh 1, tre ISR 1, theta0 0)."""
+                  table: dict[str, tuple] | None = None, backlash: bool = True) -> dict[str, float]:
+    """Overrides cho FwSim + 'theta0_deg'. nominal=True -> dung params.py (he so banh 1, tre ISR 1, theta0 0).
+    backlash=False: do ro = 0, cac thong so khac van dung cung chuoi ngau nhien nhu khi co do ro."""
     table = RANDOMIZATION if table is None else table
     base = nominal_params()
     if nominal:
@@ -75,6 +77,9 @@ def sample_params(rng: np.random.Generator, nominal: bool = False,
                 out[k] = float(base[k] + rng.uniform(spec[1], spec[2]))
             else:
                 out[k] = float(rng.uniform(spec[1], spec[2]))
+    if not backlash:
+        out['BACKLASH_DEG'] = 0.0
+        return out
     assert out['BACKLASH_DEG'] >= BACKLASH_MIN_DEG, 'do ro hop so phai luon bat (>= 0.8 do) - CLAUDE.md'
     return out
 

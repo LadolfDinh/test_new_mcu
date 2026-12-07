@@ -1,0 +1,269 @@
+{
+  "run_id": "ppo_20261207_141352",
+  "kind": "ppo",
+  "created_at": "2026-12-07T17:56:40+07:00",
+  "git_commit": "17de3354e36c1ddc27273b272e6dd0a2b0acb09d",
+  "git_dirty": true,
+  "sha256": {
+    "main_c": "4b744d25d9f1215cda9aa6d3e0f06f1691f71f6c3ff034551eeed4d3584d132f",
+    "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+    "nn_header": "2ff09d2854622988a108b7f4f157537e5ff65abc95367c526895d51677648af7"
+  },
+  "main_c": "testNewBrain/Core/Src/main.c",
+  "seed": 0,
+  "versions": {
+    "python": "3.12.10",
+    "torch": "2.15.0+cpu",
+    "stable-baselines3": "2.9.2",
+    "gymnasium": "1.4.0",
+    "mujoco": "4.0.1",
+    "numpy": "2.5.5"
+  },
+  "nn_div": 5,
+  "nn_obs_ver": 1,
+  "config": {
+    "n_envs": 10,
+    "horizon_s": 2.0,
+    "rollout_s": 5.12,
+    "batch_size": 2048,
+    "n_epochs": 10,
+    "learning_rate": 0.0001,
+    "learning_rate_final": 1e-05,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "vf_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "target_kl": 0.02,
+    "log_std_init": -3.0,
+    "reward_scale": 0.01,
+    "total_sim_s": 25000,
+    "critic_warmup_sim_s": 1000,
+    "eval_every_sim_s": 500,
+    "eval_episodes": 24,
+    "eval_seed0": 5000,
+    "ckpt_every_sim_s": 1250,
+    "seed": 0,
+    "env_config": "nn/config/env_nobl.json"
+  },
+  "derived": {
+    "dt_nn": 0.005,
+    "gamma": 0.9975,
+    "n_steps": 1024,
+    "total_steps": 5000000,
+    "warmup_steps": 200000,
+    "eval_every_steps": 100000,
+    "ckpt_every_steps": 250000
+  },
+  "env_config": {
+    "episode_s": 15.0,
+    "nominal": false,
+    "disturb": true,
+    "arm_timeout_s": 5.0,
+    "reward": {
+      "alive": 1.0,
+      "theta": 1.0,
+      "omega": 0.05,
+      "x": 5.0,
+      "v": 0.5,
+      "u": 0.05,
+      "du": 2.0,
+      "dw": 0.05,
+      "r_fall": -100.0,
+      "r_min": 0.0
+    },
+    "disturbance": {
+      "push_rate_hz": 0.2,
+      "push_force_n": [
+        0.3,
+        1.5
+      ],
+      "push_dur_s": [
+        0.05,
+        0.2
+      ],
+      "xref_p": 0.5,
+      "xref_t_s": [
+        2.0,
+        8.0
+      ],
+      "xref_dx_m": 0.3,
+      "xref_abs_max_m": 1.5,
+      "vcmd_p": 0.3,
+      "vcmd_v_mps": 0.2,
+      "vcmd_t_s": [
+        2.0,
+        8.0
+      ],
+      "vcmd_dur_s": [
+        2.0,
+        5.0
+      ]
+    },
+    "randomization": {
+      "BODY_MASS": [
+        "scale",
+        0.9,
+        1.1
+      ],
+      "COM_HEIGHT": [
+        "scale",
+        0.8,
+        1.2
+      ]
+    },
+    "backlash": false,
+    "note": "07/12/2026, nguoi dung yeu cau: train voi mo phong BO do ro hop so (backlash false), khoi luong xe ngau nhien +-10 %, trong tam (COM_HEIGHT) ngau nhien +-20 %. Cac dong ngau nhien khac giu nhu randomize.RANDOMIZATION.",
+    "lib_tag": "",
+    "inc_dir": null
+  },
+  "env_config_file": "sim_mujoco/nn/config/env_nobl.json",
+  "randomization": {
+    "BODY_MASS": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "COM_HEIGHT": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "BODY_IYY": [
+      "scale",
+      0.9,
+      1.3
+    ],
+    "MOTOR_R": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "MOTOR_L": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "MOTOR_KE": [
+      "scale",
+      0.95,
+      1.05
+    ],
+    "GEAR_FRICTION": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "ROTOR_INERTIA_OUT": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "WHEEL_TORQUE_SCALE_L": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "WHEEL_TORQUE_SCALE_R": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "V_BATT": [
+      "abs",
+      11.4,
+      12.6
+    ],
+    "BACKLASH_DEG": [
+      "abs",
+      0.8,
+      1.5
+    ],
+    "ROLL_FRICTION": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "TORQUE_NOISE_NM": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "VIB_GYRO_NOISE_DPS": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "VIB_ACC_NOISE_G": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "GYRO_BIAS_DPS": [
+      "abs",
+      -3.0,
+      3.0
+    ],
+    "MOUNT_ERR_DEG": [
+      "offset",
+      -1.0,
+      1.0
+    ],
+    "SEAM_OFFSET_M": [
+      "abs",
+      0.0,
+      0.3
+    ],
+    "ISR_DELAY_STEPS": [
+      "choice",
+      [
+        1,
+        2
+      ]
+    ],
+    "theta0_deg": [
+      "abs",
+      -3.0,
+      3.0
+    ]
+  },
+  "bc": "sim_mujoco/nn/runs/bc_20261207_141113/bc_policy.pt",
+  "bc_sha256": "325a396fc492088f7be68c5218455a02c0df07955f8b8801085d3e9671aee7e2",
+  "resume": null,
+  "actor": {
+    "linear_shapes": [
+      [
+        32,
+        8
+      ],
+      [
+        32,
+        32
+      ],
+      [
+        1,
+        32
+      ]
+    ],
+    "activations": [
+      "Tanh",
+      "Tanh"
+    ],
+    "n_params": 1377
+  },
+  "note": "07/12, nguoi dung yeu cau: train mang moi voi mo phong KHONG do ro hop so (env_nobl.json), khoi luong +-10 %, trong tam +-20 %. PPO tinh chinh tu BC bc_20261207_141113 (giao vien PID cung dieu kien); thuong nhu env_default (x = 5, r_min = 0).",
+  "result": {
+    "steps": 5007360,
+    "wall_s": 13343.904242992401,
+    "sim_s": 25000.0,
+    "sim_s_per_wall_s": 1.8735146434469387,
+    "best": [
+      0.0,
+      2759.025960909636
+    ],
+    "warmup_actor_diff": 0.0,
+    "actor_change": 15.80816189199686,
+    "critic_change": 405.3614391684532,
+    "torch_threads": 8
+  }
+}
