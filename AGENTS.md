@@ -21,7 +21,7 @@ Shared instructions for every coding agent in this repo: Claude Code (via `CLAUD
   - Protocol changes (frame `AA 55 | type | len | payload | CRC-8`) must update `main.c`, `protocol.py`, `sim_esp32.py` together (skill `robot-protocol-change`).
   - Never copy WiFi secrets from `esp32/*/secrets.h`.
   - Simulation: the real gearboxes have ~1° backlash. Keep `BACKLASH_DEG` (`sim_mujoco/params.py`) enabled in every sim, fit and controller test until the user says it is fixed or won't be fixed.
-- **Report log (user request 11/12/2026):** every work session that changes code, trains a model, runs a test or brings a real-robot result must end by updating `C:\school\da_cdt\doan_sau\BAO_CAO_DO_AN.md` (Vietnamese, source for the user's report): append a dated entry to Phần B, and correct whatever changed in "Hiện trạng" and Phần A. Always say whether a number is simulated or measured on the robot.
+- **Report log (user request 11/12/2026):** every work session that changes code, trains a model, runs a test or brings a real-robot result must end by updating `C:\school\da_cdt\doan_sau\BAO_CAO_DO_AN.md` (Vietnamese, source for the user's report): append a dated entry to Phần B, and correct whatever changed in "Hiện trạng" and Phần A. Always say whether a number is simulated or measured on the robot. Then refresh and commit the repo copy shown on GitHub (never edit it directly): `sed 's#code/test_new_mcu/##g' ../../BAO_CAO_DO_AN.md > BAO_CAO_DO_AN.md`; `git add -f` any image it links from an ignored folder.
 - **Robot skills:** `robot-protocol-change`, `robot-verify-no-hw` (in `.claude/skills/` and `.agents/skills/`).
 
 <!-- ai-kit:start -->
