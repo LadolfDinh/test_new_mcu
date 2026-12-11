@@ -1,0 +1,286 @@
+{
+  "run_id": "ppo_20261202_151044",
+  "kind": "ppo",
+  "created_at": "2026-12-02T15:47:21+07:00",
+  "git_commit": "493d625a35d2bfadb2453ca2131ea76bcb2fc7f4",
+  "git_dirty": true,
+  "sha256": {
+    "main_c": "15dcc9d9a43ca4ac847a38c06cea4ca2959e24c487b3891f2252416c09979929",
+    "params_py": "8cccfa0031c1486d3427f876162fa1e37b6079e87520eb6b3af3987dfe770058",
+    "nn_header": "2ff09d2854622988a108b7f4f157537e5ff65abc95367c526895d51677648af7"
+  },
+  "main_c": "testNewBrain/Core/Src/main.c",
+  "seed": 0,
+  "versions": {
+    "python": "3.12.10",
+    "torch": "2.15.0+cpu",
+    "stable-baselines3": "2.9.2",
+    "gymnasium": "1.4.0",
+    "mujoco": "4.0.1",
+    "numpy": "2.5.5"
+  },
+  "nn_div": 5,
+  "nn_obs_ver": 1,
+  "config": {
+    "n_envs": 10,
+    "horizon_s": 2.0,
+    "rollout_s": 5.12,
+    "batch_size": 2048,
+    "n_epochs": 10,
+    "learning_rate": 5e-05,
+    "learning_rate_final": 5e-06,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "vf_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "target_kl": 0.01,
+    "log_std_init": -4.0,
+    "reward_scale": 0.01,
+    "total_sim_s": 15000,
+    "critic_warmup_sim_s": 1000,
+    "eval_every_sim_s": 500,
+    "eval_episodes": 16,
+    "eval_seed0": 5000,
+    "ckpt_every_sim_s": 1250,
+    "seed": 0,
+    "env_config": "nn/config/env_band.json"
+  },
+  "derived": {
+    "dt_nn": 0.005,
+    "gamma": 0.9975,
+    "n_steps": 1024,
+    "total_steps": 3000000,
+    "warmup_steps": 200000,
+    "eval_every_steps": 100000,
+    "ckpt_every_steps": 250000
+  },
+  "env_config": {
+    "episode_s": 15.0,
+    "nominal": false,
+    "disturb": true,
+    "arm_timeout_s": 5.0,
+    "reward": {
+      "alive": 1.0,
+      "theta": 1.0,
+      "omega": 0.05,
+      "x": 0.5,
+      "v": 0.1,
+      "u": 0.05,
+      "du": 2.0,
+      "dw": 0.05,
+      "r_fall": -100.0,
+      "r_min": 0.0,
+      "theta_tol_deg": 1.5,
+      "x_tol_m": 0.1,
+      "tol_scale": 0.0,
+      "flip": 0.0,
+      "osc": 0.3,
+      "gap": 0.5,
+      "x_sat_m": 0.3,
+      "xm": 0.3,
+      "xm_tau_s": 1.0,
+      "xm_sc_m": 0.05,
+      "vm": 0.2,
+      "vm_tau_s": 1.0,
+      "vm_sc_mps": 0.05
+    },
+    "disturbance": {
+      "push_rate_hz": 0.2,
+      "push_force_n": [
+        0.3,
+        1.5
+      ],
+      "push_dur_s": [
+        0.05,
+        0.2
+      ],
+      "xref_p": 0.5,
+      "xref_t_s": [
+        2.0,
+        8.0
+      ],
+      "xref_dx_m": 0.3,
+      "xref_abs_max_m": 1.5,
+      "vcmd_p": 0.3,
+      "vcmd_v_mps": 0.2,
+      "vcmd_t_s": [
+        2.0,
+        8.0
+      ],
+      "vcmd_dur_s": [
+        2.0,
+        5.0
+      ]
+    },
+    "randomization": {
+      "BACKLASH_DEG": [
+        "abs",
+        1.0,
+        2.0
+      ],
+      "MOTOR_L": [
+        "scale",
+        0.5,
+        1.2
+      ],
+      "VIB_GYRO_NOISE_DPS": [
+        "scale",
+        0.7,
+        2.0
+      ]
+    },
+    "note": "02/12/2026 lan train SAU env_vib. Yeu cau nguoi dung: sai so x 5 cm giu nguyen nhung tinh tren vi tri TRUNG BINH; xe dao dong +-10 cm / +-1.5 do quanh diem dat la duoc phep (de tranh rung) -> KHONG phat trong vung do (tol_scale 0). Lech trung binh (EMA 1 s) phat bao hoa xm 0.3 (doc nhat quanh 5 cm), toc do trung binh vm 0.2 (S4). x ngoai +-10 cm phat bi chan 0.5 * d/(d + 0.3) de khong cham san r_min khi o xa. v tuc thoi 0.5 -> 0.1 (khong phat dao dong cham). Bo flip (bi nhieu tham do chi phoi), gap 1.0 -> 0.5. Ngau nhien giu nhu env_vib. Tong phat lon nhat < 1 de khong cham san r_min (env_vib: tre 1 m o S4 -> r = 0 suot, het tin hieu hoc).",
+    "lib_tag": "",
+    "inc_dir": null
+  },
+  "env_config_file": "sim_mujoco/nn/config/env_band.json",
+  "randomization": {
+    "BODY_MASS": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "COM_HEIGHT": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "BODY_IYY": [
+      "scale",
+      0.9,
+      1.3
+    ],
+    "MOTOR_R": [
+      "scale",
+      0.9,
+      1.1
+    ],
+    "MOTOR_L": [
+      "scale",
+      0.5,
+      1.2
+    ],
+    "MOTOR_KE": [
+      "scale",
+      0.95,
+      1.05
+    ],
+    "GEAR_FRICTION": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "ROTOR_INERTIA_OUT": [
+      "scale",
+      0.8,
+      1.2
+    ],
+    "WHEEL_TORQUE_SCALE_L": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "WHEEL_TORQUE_SCALE_R": [
+      "abs",
+      0.9,
+      1.1
+    ],
+    "V_BATT": [
+      "abs",
+      11.4,
+      12.6
+    ],
+    "BACKLASH_DEG": [
+      "abs",
+      1.0,
+      2.0
+    ],
+    "ROLL_FRICTION": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "TORQUE_NOISE_NM": [
+      "scale",
+      0.5,
+      1.5
+    ],
+    "VIB_GYRO_NOISE_DPS": [
+      "scale",
+      0.7,
+      2.0
+    ],
+    "VIB_ACC_NOISE_G": [
+      "scale",
+      0.7,
+      1.3
+    ],
+    "GYRO_BIAS_DPS": [
+      "abs",
+      -3.0,
+      3.0
+    ],
+    "MOUNT_ERR_DEG": [
+      "offset",
+      -1.0,
+      1.0
+    ],
+    "SEAM_OFFSET_M": [
+      "abs",
+      0.0,
+      0.3
+    ],
+    "ISR_DELAY_STEPS": [
+      "choice",
+      [
+        1,
+        2
+      ]
+    ],
+    "theta0_deg": [
+      "abs",
+      -3.0,
+      3.0
+    ]
+  },
+  "bc": "sim_mujoco/nn/models/archive/ppo_20261130_222921/best_policy.pt",
+  "bc_sha256": "ab64dde7afb96ea538115e3d26b7a2ec42167aebb1697dfc73c9343d195135d0",
+  "resume": null,
+  "actor": {
+    "linear_shapes": [
+      [
+        32,
+        8
+      ],
+      [
+        32,
+        32
+      ],
+      [
+        1,
+        32
+      ]
+    ],
+    "activations": [
+      "Tanh",
+      "Tanh"
+    ],
+    "n_params": 1377
+  },
+  "note": "Lan train sau env_vib (env_vib suy giam: nga 6 -> 44 %, best = buoc 0). Yeu cau nguoi dung 02/12: sai so x 5 cm tinh tren vi tri trung binh; dao dong +-10 cm / +-1.5 do duoc phep (khong phat). env_band.json: lech trung binh EMA 1 s (xm, vm), x xa phat co tran, osc/gap chong rung, bo flip; ppo_finetune_band.json: sigma tham do 0.018 (sigma 0.05 lam phat rung x5 do nhieu), lr 5e-5, target_kl 0.01. Tinh chinh tu ppo_20261130_222921 (dang nap tren xe).",
+  "result": {
+    "steps": 3000320,
+    "wall_s": 2184.377679824829,
+    "sim_s": 15000.0,
+    "sim_s_per_wall_s": 6.866944365226662,
+    "best": [
+      0.0625,
+      1661.1438579594208
+    ],
+    "warmup_actor_diff": 0.0,
+    "actor_change": 4.949149275198579,
+    "critic_change": 147.1492267306894,
+    "torch_threads": 8
+  }
+}
